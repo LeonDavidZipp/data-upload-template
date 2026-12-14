@@ -3,6 +3,7 @@ import dataframely as dy
 from data_upload_template.db.models import (
     BaseSchema,
     BaseTable,
+    FileEntry,
     TimestampMixin,
     TimestampSchema,
     UuidMixin,
@@ -59,6 +60,11 @@ _MODELS: list[tuple[type[dy.Schema], TableOrMixin]] = [
     (TimestampSchema, TimestampMixin),
 ]
 
+# Tables and schemas that have no counterpart on purpose.
+_WITHOUT_COUNTERPART: set[type[BaseTable] | type[dy.Schema]] = {
+    FileEntry,  # Written by the app itself, never uploaded as rows.
+}
+
 
 def _all_schemas(base: type[dy.Schema] = BaseSchema) -> set[type[dy.Schema]]:
     """Return every direct and indirect subclass of a schema."""
@@ -70,21 +76,27 @@ def _all_schemas(base: type[dy.Schema] = BaseSchema) -> set[type[dy.Schema]]:
 
 def _check_all_schemas_present() -> None:
     missing_schemas = _all_schemas() - {schema for schema, _ in _MODELS}
+    missing_schemas -= _WITHOUT_COUNTERPART
     if missing_schemas:
         names = sorted(schema.__name__ for schema in missing_schemas)
-        raise TypeError(f"Schemas without a table in _MODELS: {names}")
+        raise TypeError(f"Schemas in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
 
 
 def _check_all_tables_present() -> None:
     all_tables = {mapper.class_ for mapper in BaseTable.registry.mappers}
     missing_tables = all_tables - {table for _, table in _MODELS}
+    missing_tables -= _WITHOUT_COUNTERPART
     if missing_tables:
         names = sorted(table.__name__ for table in missing_tables)
-        raise TypeError(f"Tables without a schema in _MODELS: {names}")
+        raise TypeError(f"Tables in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
 
 
 def _check_all_in_sync() -> None:
-    """Raise if a table or schema is not in _MODELS, or any pair is out of sync."""
+    """Raise if a pair is out of sync, or a table or schema is unaccounted for.
+
+    Every table and schema must be in _MODELS or _WITHOUT_COUNTERPART, so that a
+    new one cannot be forgotten.
+    """
     _check_all_tables_present()
     _check_all_schemas_present()
 
