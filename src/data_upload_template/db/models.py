@@ -30,7 +30,11 @@ class BaseTable(DeclarativeBase):
     }
 
 
-class UuidMixin:
+class BaseMixin:
+    """Base class for all mixins, so the tests can find them."""
+
+
+class UuidMixin(BaseMixin):
     id: Mapped[UUID] = mapped_column(
         sa.UUID,
         primary_key=True,
@@ -43,7 +47,7 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-class TimestampMixin:
+class TimestampMixin(BaseMixin):
     created_at: Mapped[datetime] = mapped_column(
         nullable=False, default=_utc_now, server_default=sa.func.now()
     )

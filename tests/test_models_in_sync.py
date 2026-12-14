@@ -1,6 +1,7 @@
 import dataframely as dy
 
 from data_upload_template.db.models import (
+    BaseMixin,
     BaseSchema,
     BaseTable,
     FileEntry,
@@ -18,9 +19,20 @@ def test_all_in_sync():
         assert False, str(err)
 
 
-_MIXINS = (UuidMixin, TimestampMixin)
+type TableOrMixin = type[BaseTable] | type[BaseMixin]
 
-TableOrMixin = type[BaseTable] | type[UuidMixin] | type[TimestampMixin]
+
+def _all_subclasses[T](base: type[T]) -> set[type[T]]:
+    """Return every direct and indirect subclass of a class."""
+    subclasses: set[type[T]] = set()
+    for subclass in base.__subclasses__():
+        subclasses |= {subclass} | _all_subclasses(subclass)
+    return subclasses
+
+
+def _all_mixins() -> set[type[BaseMixin]]:
+    """Return every mixin, leaving out the tables that inherit from one."""
+    return {m for m in _all_subclasses(BaseMixin) if not issubclass(m, BaseTable)}
 
 
 def _user_defined_columns(table: TableOrMixin) -> set[str]:
@@ -30,7 +42,7 @@ def _user_defined_columns(table: TableOrMixin) -> set[str]:
 
     generated = {
         name
-        for mixin in _MIXINS
+        for mixin in _all_mixins()
         if issubclass(table, mixin)
         for name in mixin.__annotations__
     }
@@ -48,11 +60,24 @@ def _check_in_sync(schema: type[dy.Schema], table: TableOrMixin) -> None:
     table_columns = _user_defined_columns(table)
     schema_columns = set(schema.column_names())
 
-    if table_columns != schema_columns:
+    problems: list[str] = []
+    if only_in_schema := sorted(schema_columns - table_columns):
+        problems.append(
+            f"{only_in_schema} only in {schema.__name__}: either add them to "
+            f"{table.__name__} or remove them from {schema.__name__}"
+        )
+    if only_in_table := sorted(table_columns - schema_columns):
+        problem = (
+            f"{only_in_table} only in {table.__name__}: either add them to "
+            f"{schema.__name__} or remove them from {table.__name__}"
+        )
+        if issubclass(table, BaseTable):
+            problem += ", or if a mixin adds them, make it inherit from BaseMixin"
+        problems.append(problem)
+    if problems:
         raise TypeError(
-            f"{schema.__name__} and {table.__name__} are out of sync: "
-            f"only in schema: {sorted(schema_columns - table_columns)}, "
-            f"only in table: {sorted(table_columns - schema_columns)}"
+            f"{schema.__name__} and {table.__name__} are out of sync:\n"
+            + "\n".join(f"- {problem}" for problem in problems)
         )
 
 
@@ -60,22 +85,15 @@ _MODELS: list[tuple[type[dy.Schema], TableOrMixin]] = [
     (TimestampSchema, TimestampMixin),
 ]
 
-# Tables and schemas that have no counterpart on purpose.
-_WITHOUT_COUNTERPART: set[type[BaseTable] | type[dy.Schema]] = {
+# Tables, mixins and schemas that have no counterpart on purpose.
+_WITHOUT_COUNTERPART: set[TableOrMixin | type[dy.Schema]] = {
     FileEntry,  # Written by the app itself, never uploaded as rows.
+    UuidMixin,  # The id is generated, so uploads never contain it.
 }
 
 
-def _all_schemas(base: type[dy.Schema] = BaseSchema) -> set[type[dy.Schema]]:
-    """Return every direct and indirect subclass of a schema."""
-    schemas: set[type[dy.Schema]] = set()
-    for schema in base.__subclasses__():
-        schemas |= {schema} | _all_schemas(schema)
-    return schemas
-
-
 def _check_all_schemas_present() -> None:
-    missing_schemas = _all_schemas() - {schema for schema, _ in _MODELS}
+    missing_schemas = _all_subclasses(BaseSchema) - {schema for schema, _ in _MODELS}
     missing_schemas -= _WITHOUT_COUNTERPART
     if missing_schemas:
         names = sorted(schema.__name__ for schema in missing_schemas)
@@ -91,13 +109,22 @@ def _check_all_tables_present() -> None:
         raise TypeError(f"Tables in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
 
 
-def _check_all_in_sync() -> None:
-    """Raise if a pair is out of sync, or a table or schema is unaccounted for.
+def _check_all_mixins_present() -> None:
+    missing_mixins = _all_mixins() - {mixin for _, mixin in _MODELS}
+    missing_mixins -= _WITHOUT_COUNTERPART
+    if missing_mixins:
+        names = sorted(mixin.__name__ for mixin in missing_mixins)
+        raise TypeError(f"Mixins in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
 
-    Every table and schema must be in _MODELS or _WITHOUT_COUNTERPART, so that a
+
+def _check_all_in_sync() -> None:
+    """Raise if a pair is out of sync, or a table, mixin or schema is missing.
+
+    Every table, mixin and schema must be in _MODELS or _WITHOUT_COUNTERPART, so that a
     new one cannot be forgotten.
     """
     _check_all_tables_present()
+    _check_all_mixins_present()
     _check_all_schemas_present()
 
     for schema, table in _MODELS:
