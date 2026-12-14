@@ -50,6 +50,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cyrus-sasl-2.1.28-h33492a9_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/dataframely-3.1.4-py311hf84270c_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/fastar-0.12.0-py314hb96d514_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/fastexcel-0.22.0-py314hdb4c9e8_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gflags-2.3.1-hee9eb32_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/glog-0.7.1-h6f85326_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/httptools-0.9.0-py314h89acca1_2.conda
@@ -246,6 +247,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cyrus-sasl-2.1.28-h0a7a9b6_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/dataframely-3.1.4-py311hb1bdbed_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/fastar-0.12.0-py314h0257386_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/fastexcel-0.22.0-py314hcdfc722_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gflags-2.3.1-hfb11796_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/glog-0.7.1-h8a1d549_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/httptools-0.9.0-py314h35c850b_2.conda
@@ -514,6 +516,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cyrus-sasl-2.1.28-hb2a9533_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/dataframely-3.1.4-py311h8c24d89_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fastar-0.12.0-py314hd170e78_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fastexcel-0.22.0-py314h15a6222_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/gflags-2.3.1-ha89b795_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/glog-0.7.1-hb7fde46_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/httptools-0.9.0-py314hcd3153d_2.conda
@@ -644,6 +647,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cyrus-sasl-2.1.28-h33492a9_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/dataframely-3.1.4-py311hf84270c_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/fastar-0.12.0-py314hb96d514_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/fastexcel-0.22.0-py314hdb4c9e8_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/gflags-2.3.1-hee9eb32_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/glog-0.7.1-h6f85326_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/httptools-0.9.0-py314h89acca1_2.conda
@@ -855,6 +859,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/uvicorn-standard-0.56.0-h2539504_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/websocket-client-1.9.2-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/werkzeug-3.1.9-pyh5ded981_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xmltodict-1.1.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
@@ -886,6 +891,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cyrus-sasl-2.1.28-h0a7a9b6_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/dataframely-3.1.4-py311hb1bdbed_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/fastar-0.12.0-py314h0257386_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/fastexcel-0.22.0-py314hcdfc722_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gflags-2.3.1-hfb11796_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/glog-0.7.1-h8a1d549_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/httptools-0.9.0-py314h35c850b_2.conda
@@ -1098,6 +1104,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/uvicorn-standard-0.56.0-h2539504_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/websocket-client-1.9.2-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/werkzeug-3.1.9-pyh5ded981_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xmltodict-1.1.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
@@ -1214,6 +1221,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/uvicorn-standard-0.56.0-h2539504_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/websocket-client-1.9.2-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/werkzeug-3.1.9-pyh5ded981_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xmltodict-1.1.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/_openmp_mutex-4.5-8_kmp_llvm.conda
@@ -1243,6 +1251,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cyrus-sasl-2.1.28-hb2a9533_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/dataframely-3.1.4-py311h8c24d89_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fastar-0.12.0-py314hd170e78_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fastexcel-0.22.0-py314h15a6222_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/gflags-2.3.1-ha89b795_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/glog-0.7.1-hb7fde46_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/httptools-0.9.0-py314hcd3153d_2.conda
@@ -1831,6 +1840,26 @@ packages:
   run_exports: {}
   size: 348073
   timestamp: 1795794438366
+- conda: https://conda.anaconda.org/conda-forge/linux-64/fastexcel-0.22.0-py314hdb4c9e8_1.conda
+  sha256: 4cd545dd1c47316798d66ea74d05f659d713bb4713bd31a288e01cd42089223e
+  md5: fd41b8b1c448d679da5b490dbdb5c0b1
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - libgcc >=15
+  - python >=3.14,<3.15.0a0
+  - python_abi 3.14.* *_cp314
+  constrains:
+  - __glibc >=2.17
+  - pandas >=1.4.4
+  - polars >=1.3
+  - pyarrow >=8.0.0
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/fastexcel?source=hash-mapping
+  run_exports: {}
+  size: 2748375
+  timestamp: 1796910810047
 - conda: https://conda.anaconda.org/conda-forge/linux-64/gflags-2.3.1-hee9eb32_1.conda
   sha256: f18e48ef43e2727f2b7c7a5ba14fc37c64d12e64b9404396c510db15cbd51c37
   md5: 9fc2378c438c4855912b4920f1ce4a06
@@ -3973,6 +4002,25 @@ packages:
   run_exports: {}
   size: 344087
   timestamp: 1795794456798
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/fastexcel-0.22.0-py314hcdfc722_1.conda
+  sha256: b3212aa76bdac8dc53434b016024c2aa4b5bcb934d68eab9ef5f28b3876e5fa2
+  md5: 66ac43ab80f0b2a1dfb5731993410381
+  depends:
+  - libgcc >=15
+  - python >=3.14,<3.15.0a0
+  - python_abi 3.14.* *_cp314
+  constrains:
+  - __glibc >=2.17
+  - pandas >=1.4.4
+  - polars >=1.3
+  - pyarrow >=8.0.0
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/fastexcel?source=hash-mapping
+  run_exports: {}
+  size: 2603052
+  timestamp: 1796910795271
 - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gflags-2.3.1-hfb11796_1.conda
   sha256: 57edab274d2403b520447e1233ac043f7b0cb149b73d8694745aa89267fc0005
   md5: 971e3330653596a6e35d4d7557bfa74a
@@ -7286,6 +7334,18 @@ packages:
   run_exports: {}
   size: 260273
   timestamp: 1790550578594
+- conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
+  sha256: 6ed46549d156bc109803f43fd0c336bc4604aabdeee3de2a6e8ce3eff25b1a60
+  md5: fa127b9f29f64174437524d0d61432f4
+  depends:
+  - python >=3.10
+  license: BSD-2-Clause
+  license_family: BSD
+  purls:
+  - pkg:pypi/xlsxwriter?source=hash-mapping
+  run_exports: {}
+  size: 133826
+  timestamp: 1760304475989
 - conda: https://conda.anaconda.org/conda-forge/noarch/xmltodict-1.1.1-pyh5ded981_0.conda
   sha256: ccd4a23989062116a83b3efc8e8a4512cd86b707a744f62263b41596cbcdf9fe
   md5: 52a17940c28f2ce626356b2ac643ccb7
@@ -7757,6 +7817,25 @@ packages:
   run_exports: {}
   size: 324797
   timestamp: 1795794454463
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/fastexcel-0.22.0-py314h15a6222_1.conda
+  sha256: 1adcc2bfa0787ccbec4e6c316446404cfc0598584dfa843f2ec011dc3a5f4596
+  md5: 30d7fe8778ae86f063420711155425f5
+  depends:
+  - __osx >=11.0
+  - python >=3.14,<3.15.0a0
+  - python_abi 3.14.* *_cp314
+  constrains:
+  - __osx >=11.0
+  - pandas >=1.4.4
+  - polars >=1.3
+  - pyarrow >=8.0.0
+  license: MIT
+  license_family: MIT
+  purls:
+  - pkg:pypi/fastexcel?source=hash-mapping
+  run_exports: {}
+  size: 2355571
+  timestamp: 1796910775708
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/gflags-2.3.1-ha89b795_1.conda
   sha256: 9a8f9de41787813352144ad23acf1dcb32b8f5dc24bb68a305d736c18916ed4f
   md5: c70154237af8b5eb6c1fc02198c94a25
