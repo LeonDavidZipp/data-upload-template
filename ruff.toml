@@ -1,0 +1,25 @@
+indent-width = 4
+line-length = 88
+fix = false
+respect-gitignore = false
+show-fixes = true
+exclude = [
+	"submodules",
+	".pixi",
+	"third_party"
+]
+
+[lint]
+select = ["E", "F", "I", "Q", "F401"]
+
+[lint.per-file-ignores]
+"tests/conftest.py" = ["E402"]
+
+[lint.isort]
+split-on-trailing-comma = false
+
+[format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = 88
