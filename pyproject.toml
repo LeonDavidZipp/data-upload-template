@@ -1,8 +1,10 @@
 [project]
 authors = [{name = "Leon David Zipp", email = "leondavidzipp@gmx.de"}]
-dependencies = []
+dependencies = [
+    "boto3>=1.44.19",
+]
 name = "data-upload-template"
-requires-python = ">= 3.11"
+requires-python = ">= 3.12"
 version = "0.1.0"
 
 [build-system]
@@ -17,3 +19,33 @@ platforms = ["osx-arm64"]
 data_upload_template = { path = ".", editable = true }
 
 [tool.pixi.tasks]
+test = "pytest"
+
+[tool.pixi.dependencies]
+sqlalchemy = ">=2.1.10,<3"
+psycopg = ">=3.3.4,<4"
+polars = ">=2.2.0,<3"
+dataframely = ">=3.1.4,<4"
+fastapi = ">=0.168.0,<0.169"
+uvicorn = ">=0.56.0,<0.57"
+pytest = ">=9.2.0,<10"
+pydantic-settings = ">=2.16.4,<3"
+numpy = ">=2.5.5,<3"
+pyarrow = ">=26.0.1,<27"
+structlog = ">=26.1.0,<27"
+alembic = ">=1.20.1,<2"
+
+[tool.pixi.feature.dev.dependencies]
+moto = ">=5.2.7,<6"
+mypy-boto3-s3 = ">=1.44.14,<2"
+testcontainers = ">=4.15.0,<5"
+boto3-stubs = ">=1.44.23,<2"
+
+[tool.pixi.environments]
+dev = { features = ["dev"], solve-group = "default" }
+
+[dependency-groups]
+dev = ["moto"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
