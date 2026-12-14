@@ -24,6 +24,15 @@ _BOOLEANS = dict.fromkeys(
     ("false", "f", "no", "n", "0", "falsch", "nein", "nej", "falskt"), False
 )
 
+# Four-digit years come first, so that "%y" only sees what "%Y" rejected.
+_DATE_FORMATS = ("%d.%m.%Y", "%d.%m.%y", "%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d")
+_DATETIME_FORMATS = (
+    *(f"{day} {time}" for day in _DATE_FORMATS for time in ("%H:%M:%S%.f", "%H:%M")),
+    "%Y-%m-%dT%H:%M:%S%.f",
+    "%Y-%m-%dT%H:%M",
+    *_DATE_FORMATS,
+)
+
 
 class ColumnNameError(ValueError):
     """Raised when column names cannot be cleaned into usable, unique names.
@@ -107,17 +116,18 @@ def str_to_float(
 ) -> pl.Expr:
     """Converts text to decimal numbers, using German notation by default.
 
-    Thousands may be grouped with the other mark, spaces or apostrophes, but
-    only in groups of three: ``"1.234,5"`` is 1234.5, while ``"1.5"`` is
-    rejected rather than read as 15. Negative numbers may be written as
-    ``"-5"``, ``"5-"`` or ``"(5)"``, with any kind of minus sign. Blank text
-    becomes null.
+    Thousands may be grouped in threes with the other mark, spaces or
+    apostrophes, as in ``"1.234,5"``. Text that only makes sense with the other
+    decimal mark is read that way, so ``"1.5"`` is 1.5. Negative numbers may be
+    written as ``"-5"``, ``"5-"`` or ``"(5)"``, with any kind of minus sign.
+    Blank text becomes null.
 
     Args:
         e: The text column to convert.
         dtype: The float or decimal type to convert to.
-        decimal: The decimal mark the column uses. It cannot be detected:
-            ``"1.234"`` is 1234 in German but 1.234 in English notation.
+        decimal: The decimal mark the column uses. It decides numbers that are
+            valid either way: ``"1.234"`` is 1234 with ``","`` but 1.234 with
+            ``"."``.
         strict: Whether collecting raises on invalid text. If ``False``, invalid
             text becomes null.
 
@@ -138,7 +148,8 @@ def str_to_int(
     """Converts text to whole numbers, using German notation by default.
 
     Accepts the same notation as :func:`str_to_float`. A fraction is allowed
-    only if it is zero: ``"5,00"`` is 5, while ``"5,5"`` is rejected.
+    only if it is zero: ``"5,00"`` is 5, while ``"5,5"`` is rejected. So is
+    ``"5,000"``, which can be 5 or 5000.
 
     Args:
         e: The text column to convert.
@@ -150,7 +161,7 @@ def str_to_int(
     Returns:
         The converted column.
     """
-    number = _clean_number(e, decimal, "(?:D0*)?")
+    number = _clean_number(e, decimal, "(?:D0*)?", ambiguous="[1-9][0-9]{0,2}D000")
     return number.str.replace(r"^(-?[0-9]+)\.0*$", "$1").cast(dtype, strict=strict)
 
 
@@ -176,25 +187,25 @@ def str_to_bool(e: pl.Expr, *, strict: bool = True) -> pl.Expr:
 
 def str_to_date(
     e: pl.Expr,
-    formats: Sequence[str] = ("%d.%m.%Y", "%Y-%m-%d"),
+    formats: Sequence[str] = _DATE_FORMATS,
     *,
     strict: bool = True,
     allow_small_years: bool = False,
 ) -> pl.Expr:
-    """Converts text to dates, by default ``"31.12.2026"`` or ``"2026-12-31"``.
+    """Converts text to dates, by default in day-first or ISO notation.
 
-    Blank text becomes null. Slashes are not accepted by default, because
-    ``"01/02/2026"`` can be in January or February, and neither are two-digit
-    years. Pass the matching format to allow them.
+    Accepts ``"31.12.2026"``, ``"31/12/2026"``, both with two-digit years, and
+    ``"2026-12-31"``. Two-digit years become 1970 to 2069. Blank text becomes
+    null. For US dates, pass ``formats=["%m/%d/%Y"]``: by default
+    ``"01/02/2026"`` is the 1st of February.
 
     Args:
         e: The text column to convert.
         formats: The formats to try in order, in strftime notation.
         strict: Whether collecting raises on text that fits no format. If
             ``False``, such text becomes null.
-        allow_small_years: Whether to accept years before 1000. By default they
-            are treated as invalid, because ``"01.02.24"`` would be read as the
-            year 24 rather than 2024.
+        allow_small_years: Whether to accept years before 1000. This reads
+            ``"01.02.24"`` as the year 24 rather than 2024.
 
     Returns:
         The converted column.
@@ -202,38 +213,26 @@ def str_to_date(
     return _str_to_temporal(e, pl.Date(), formats, strict, allow_small_years)
 
 
-_FORMATS = (
-    "%d.%m.%Y %H:%M:%S",
-    "%d.%m.%Y %H:%M",
-    "%d.%m.%Y",
-    "%Y-%m-%d %H:%M:%S%.f",
-    "%Y-%m-%dT%H:%M:%S%.f",
-    "%Y-%m-%d %H:%M",
-    "%Y-%m-%dT%H:%M",
-    "%Y-%m-%d",
-)
-
-
 def str_to_datetime(
     e: pl.Expr,
-    formats: Sequence[str] = _FORMATS,
+    formats: Sequence[str] = _DATETIME_FORMATS,
     *,
     strict: bool = True,
     allow_small_years: bool = False,
 ) -> pl.Expr:
-    """Converts text to datetimes, by default in German or ISO notation.
+    """Converts text to datetimes, by default in day-first or ISO notation.
 
-    A date without a time becomes midnight, and blank text becomes null. The
-    result has no time zone; set one with ``.dt.replace_time_zone(...)``.
+    Dates are read as in :func:`str_to_date`. A date without a time becomes
+    midnight, and blank text becomes null. The result has no time zone; set one
+    with ``.dt.replace_time_zone(...)``.
 
     Args:
         e: The text column to convert.
         formats: The formats to try in order, in strftime notation.
         strict: Whether collecting raises on text that fits no format. If
             ``False``, such text becomes null.
-        allow_small_years: Whether to accept years before 1000. By default they
-            are treated as invalid, because ``"01.02.24"`` would be read as the
-            year 24 rather than 2024.
+        allow_small_years: Whether to accept years before 1000. This reads
+            ``"01.02.24"`` as the year 24 rather than 2024.
 
     Returns:
         The converted column.
@@ -252,36 +251,49 @@ def _clean_text(e: pl.Expr) -> pl.Expr:
     return pl.when(text != pl.lit("")).then(text).otherwise(None)
 
 
-def _clean_number(e: pl.Expr, decimal: DecimalMark, fraction: str) -> pl.Expr:
+def _clean_number(
+    e: pl.Expr, decimal: DecimalMark, fraction: str, ambiguous: str | None = None
+) -> pl.Expr:
     """Rewrites number text such as ``"1.234,50-"`` as ``"-1234.50"``.
 
-    Text that is not a valid number gets a note appended, so that casting it
-    fails with a helpful message instead of producing a wrong number.
+    Text that is only valid with the other decimal mark is read that way. Text
+    that is not a valid number gets a note appended, so that casting it fails
+    with a helpful message instead of producing a wrong number.
 
     Args:
         e: The text to rewrite.
-        decimal: The decimal mark the text uses.
+        decimal: The decimal mark to try first.
         fraction: A pattern for what may follow the integer part, in which
             ``D`` stands for the decimal mark.
+        ambiguous: A pattern for numbers to reject although they are valid, in
+            which ``D`` stands for the decimal mark.
     """
-    mark = re.escape(decimal)
-    thousands = "." if decimal == "," else ","
-    separators = (re.escape(thousands), " ", "'")
-    groups = "|".join(rf"(?:{sep}[0-9]{{3}})+" for sep in separators)
-    number = rf"(?:[0-9]+|[0-9]{{1,3}}(?:{groups}))" + fraction.replace("D", mark)
-    valid = rf"^(?:[+-]? ?{number}|{number} ?-|\({number}\))$"
-
     text = _clean_text(e)
     negative = text.str.contains(r"^-|-$|^\(")
-    digits = (
-        text.str.strip_chars("+-() ")
-        .str.replace_all(rf"[{re.escape(thousands)} ']", "")
-        .str.replace(decimal, ".", literal=True)
-    )
+    body = text.str.strip_chars("+-() ")
+
+    def read_with(decimal: DecimalMark) -> pl.Expr:
+        mark = re.escape(decimal)
+        thousands = re.escape("." if decimal == "," else ",")
+        groups = "|".join(rf"(?:{sep}[0-9]{{3}})+" for sep in (thousands, " ", "'"))
+        integer = rf"(?:[0-9]+|[1-9][0-9]{{0,2}}(?:{groups}))"
+        number = integer + fraction.replace("D", mark)
+        valid = rf"^(?:[+-]? ?{number}|{number} ?-|\({number}\))$"
+        digits = body.str.replace_all(rf"[{thousands} ']", "").str.replace(
+            decimal, ".", literal=True
+        )
+        return pl.when(text.str.contains(valid)).then(digits)
+
+    digits = pl.coalesce(read_with(decimal), read_with("." if decimal == "," else ","))
+    if ambiguous is not None:
+        pattern = f"^{ambiguous.replace('D', re.escape(decimal))}$"
+        digits = pl.when(~body.str.contains(pattern)).then(digits)
     return (
-        pl.when(text.str.contains(valid))
-        .then(pl.when(negative).then(pl.lit("-") + digits).otherwise(digits))
-        .otherwise(text + pl.lit(f" (expected decimal mark '{decimal}')"))
+        pl.when(digits.is_null())
+        .then(text + pl.lit(" (invalid or ambiguous number)"))
+        .when(negative)
+        .then(pl.lit("-") + digits)
+        .otherwise(digits)
     )
 
 
