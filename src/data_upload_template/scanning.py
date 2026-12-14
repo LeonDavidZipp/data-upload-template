@@ -1,3 +1,7 @@
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import PurePath
 from typing import BinaryIO
 
@@ -20,6 +24,32 @@ class UnsupportedFileTypeError(ValueError):
         """
         self.filename = filename
         super().__init__(f"unsupported file type: {filename}")
+
+
+@dataclass(frozen=True, slots=True)
+class ScannedFile:
+    """A file that was opened successfully.
+
+    Attributes:
+        filename: The file's name, or a generated one if it has none.
+        frame: The file's contents.
+    """
+
+    filename: str
+    frame: pl.LazyFrame
+
+
+@dataclass(frozen=True, slots=True)
+class ScanFailure:
+    """A file that could not be opened.
+
+    Attributes:
+        filename: The file's name, or a generated one if it has none.
+        error: Why it could not be opened.
+    """
+
+    filename: str
+    error: Exception
 
 
 def scan_file(file: UploadFile) -> pl.LazyFrame:
@@ -64,7 +94,43 @@ def scan_file(file: UploadFile) -> pl.LazyFrame:
             raise UnsupportedFileTypeError(file.filename)
 
 
-# def scan_files()
+def scan_files(
+    files: Iterable[UploadFile], *, max_workers: int | None = None
+) -> tuple[list[ScannedFile], list[ScanFailure]]:
+    """Opens several uploaded tables in parallel threads.
+
+    A file that cannot be opened does not raise and does not affect the others;
+    it is returned as a failure instead. Files are opened as in
+    :func:`scan_file`, and their columns are resolved to find broken files early.
+
+    Rows are still only read on ``collect()``, so that can raise for files
+    returned as successful, for example if a CSV row has too many fields.
+
+    Args:
+        files: The uploaded files.
+        max_workers: The most files to open at once. If omitted, Python chooses
+            based on the number of processors.
+
+    Returns:
+        The opened files and the failures, each in the order given.
+    """
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        results = list(executor.map(_try_scan_file, files))
+    return (
+        [result for result in results if isinstance(result, ScannedFile)],
+        [result for result in results if isinstance(result, ScanFailure)],
+    )
+
+
+def _try_scan_file(file: UploadFile) -> ScannedFile | ScanFailure:
+    """Opens a file and resolves its columns, returning any error."""
+    filename = file.filename or f"unknown_file_{datetime.now(UTC):%Y%m%d_%H%M%S_%f}"
+    try:
+        frame = scan_file(file)
+        frame.collect_schema()
+    except Exception as error:
+        return ScanFailure(filename, error)
+    return ScannedFile(filename, frame)
 
 
 def _detect_separator(source: BinaryIO) -> str:
