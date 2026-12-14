@@ -21,6 +21,13 @@ TEST_BUCKET = "bale-evaluation-test"
 
 @pytest.fixture(scope="session")
 def postgres_container() -> Generator[PostgresContainer]:
+    """Starts a Postgres container for the test session.
+
+    Also points ``DATABASE_DSN`` at it, so the application settings use it.
+
+    Yields:
+        The running container.
+    """
     with PostgresContainer("postgres:17-alpine") as postgres:
         os.environ["DATABASE_DSN"] = postgres.get_connection_url(driver=None)
         yield postgres
@@ -28,6 +35,11 @@ def postgres_container() -> Generator[PostgresContainer]:
 
 @pytest.fixture(scope="session")
 def db(postgres_container: PostgresContainer) -> Generator[DB, Any, None]:
+    """Connects to the Postgres container.
+
+    Yields:
+        A database client without any tables yet.
+    """
     url = postgres_container.get_connection_url(driver="psycopg")
     engine = sa.create_engine(url)
     yield DB(engine)
@@ -35,19 +47,39 @@ def db(postgres_container: PostgresContainer) -> Generator[DB, Any, None]:
 
 
 @pytest.fixture(scope="session")
-def initialized_db(db: DB) -> Generator[DB, Any, None]:
+def migrated_db(db: DB) -> DB:
+    """Creates the tables, once per test session.
+
+    Tests should use :func:`initialized_db` instead, which cleans up after them.
+
+    Returns:
+        The migrated database.
+    """
     db.migrate()
-    yield db
+    return db
 
 
-@pytest.fixture(autouse=True)
-def cleanup_db(initialized_db: DB) -> Generator[None, Any, None]:
-    yield
-    truncate_all(initialized_db)
+@pytest.fixture
+def initialized_db(migrated_db: DB) -> Generator[DB]:
+    """Provides the migrated database and empties its tables after each test.
+
+    Yields:
+        The migrated database, without any rows.
+    """
+    yield migrated_db
+    truncate_all(migrated_db)
 
 
 @pytest.fixture(scope="session")
-def s3_container() -> Generator[None]:
+def mocked_s3() -> Generator[None]:
+    """Replaces AWS with an in-memory mock and creates the test bucket.
+
+    Also sets the bucket name and fake AWS credentials in the environment.
+    Tests should use :func:`s3_container` instead, which cleans up after them.
+
+    Yields:
+        Nothing; the mock is active until the test session ends.
+    """
     with mock_aws():
         os.environ["S3_BUCKET"] = TEST_BUCKET
         os.environ["AWS_ACCESS_KEY_ID"] = "testing"
@@ -59,8 +91,13 @@ def s3_container() -> Generator[None]:
         yield
 
 
-@pytest.fixture(autouse=True)
-def cleanup_s3(s3_container: None) -> Generator[None, Any, None]:
+@pytest.fixture
+def s3_container(mocked_s3: None) -> Generator[None]:
+    """Provides the mocked S3 and empties the test bucket after each test.
+
+    Yields:
+        Nothing; use boto3 as usual to reach the mock.
+    """
     yield
     s3 = boto3.resource("s3", region_name="us-east-1")  # type: ignore
     bucket = s3.Bucket(TEST_BUCKET)
@@ -69,7 +106,14 @@ def cleanup_s3(s3_container: None) -> Generator[None, Any, None]:
 
 @contextmanager
 def _run_client() -> Generator[TestClient]:
-    """Starts the app with the primer images in ``primer_dir``."""
+    """Starts the app and stops it again on exit.
+
+    The cached settings are cleared afterwards, so the next start reads the
+    environment again.
+
+    Yields:
+        A client that sends requests to the running app.
+    """
     try:
         with TestClient(app) as client:
             yield client
@@ -78,6 +122,11 @@ def _run_client() -> Generator[TestClient]:
 
 
 @pytest.fixture(scope="function")
-def client():
+def client(initialized_db: DB, s3_container: None) -> Generator[TestClient, Any, None]:
+    """Runs the app against the test database and the mocked S3.
+
+    Yields:
+        A client that sends requests to the running app.
+    """
     with _run_client() as client:
         yield client
