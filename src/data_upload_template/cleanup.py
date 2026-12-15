@@ -76,8 +76,9 @@ def clean_name(name: str) -> str:
         letters or digits.
     """
     name = unicodedata.normalize("NFKC", name)
-    name = _WORD_BOUNDARY.sub("_", name)
-    return _SEPARATORS.sub("_", name).strip("_").lower()
+    name = _WORD_BOUNDARY.sub("_", name).lower()
+    name = "".join(char for char in name if not unicodedata.combining(char))
+    return _SEPARATORS.sub("_", name).strip("_")
 
 
 def clean_column_names[F: (pl.DataFrame, pl.LazyFrame)](df: F) -> F:

@@ -1,9 +1,14 @@
+import re
+import string
 from collections.abc import Callable
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import polars as pl
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 from polars.exceptions import InvalidOperationError
 
 from data_upload_template.cleanup import (
@@ -48,6 +53,15 @@ from data_upload_template.cleanup import (
 def test_clean_name(name: str, expected: str) -> None:
     assert clean_name(name) == expected
     assert clean_name(expected) == expected
+
+
+@given(st.text())
+@example("aİb")
+def test_clean_name_rules(name: str) -> None:
+    cleaned = clean_name(name)
+    assert re.fullmatch(r"(?:[^\W_]+(?:_[^\W_]+)*)?", cleaned)
+    assert cleaned == cleaned.lower()
+    assert clean_name(cleaned) == cleaned
 
 
 # --- clean_column_names ---------------------------------------------------------------
@@ -97,6 +111,62 @@ type Convert = Callable[..., pl.Expr]
 def convert(function: Convert, text: str | None, *args: Any, **kwargs: Any) -> Any:
     df = pl.DataFrame({"a": [text]}, schema={"a": pl.String})
     return df.select(function(pl.col("a"), *args, **kwargs)).item()
+
+
+_THOUSANDS = {",": [".", " ", " ", " ", "'", "’"], ".": [",", " ", "'"]}
+_NEGATIVE = ["-{}", "−{}", "–{}", "- {}", "{}-", "({})"]
+
+
+def convert_all(
+    function: Callable[..., pl.Expr], texts: list[str], **kwargs: Any
+) -> list[Any]:
+    """Converts several texts at once, which is faster for generated inputs."""
+    df = pl.DataFrame({"a": texts}, schema={"a": pl.String})
+    return df.select(function(pl.col("a"), **kwargs)).to_series().to_list()
+
+
+@st.composite
+def written_numbers(
+    draw: st.DrawFn, decimal: str, whole: bool, unambiguous: bool = False
+) -> tuple[str, Decimal]:
+    """Draws a number and one of the ways people write it.
+
+    Args:
+        draw: Draws values from strategies.
+        decimal: The decimal mark to write the number with.
+        whole: Whether the number must be whole; its fraction is then zeros.
+        unambiguous: Whether the text must also be impossible to read with the
+            other decimal mark, as "1.5" is in German but "1.234" is not.
+    """
+    integer = draw(
+        st.one_of(st.just(0), st.integers(1, 999), st.integers(1000, 10**15))
+    )
+    sizes = [1, 2, 4] if unambiguous else [0, 1, 2, 4]
+    if whole:
+        fraction = "0" * draw(st.sampled_from(sizes))
+    else:
+        size = draw(st.integers(int(unambiguous), 6))
+        fraction = draw(st.text(string.digits, min_size=size, max_size=size))
+
+    text = str(integer)
+    grouped = integer >= 1000 and draw(st.booleans())
+    if grouped:
+        separator = draw(st.sampled_from(_THOUSANDS[decimal]))
+        text = f"{integer:,}".replace(",", separator)
+    if unambiguous and len(fraction) == 3 and integer > 0 and not grouped:
+        fraction += draw(st.text(string.digits, min_size=1, max_size=3))
+    if fraction:
+        text += decimal + fraction
+
+    value = Decimal(f"{integer}.{fraction or 0}")
+    if draw(st.booleans()):
+        text = draw(st.sampled_from(_NEGATIVE)).format(text)
+        value = -value
+    elif draw(st.booleans()):
+        text = "+" + text
+    if draw(st.booleans()):
+        text = f"  {text}\t"
+    return text, value
 
 
 # --- str_to_float ---------------------------------------------------------------------
@@ -159,6 +229,41 @@ def test_english_float(text: str, expected: float) -> None:
     assert convert(str_to_float, text, pl.Float64, decimal=".") == expected
 
 
+@given(
+    st.sampled_from([",", "."]).flatmap(
+        lambda decimal: st.tuples(
+            st.just(decimal),
+            st.lists(written_numbers(decimal, whole=False), max_size=20),
+        )
+    )
+)
+def test_float_round_trip(case: tuple[str, list[tuple[str, Decimal]]]) -> None:
+    decimal, numbers = case
+    texts = [text for text, _ in numbers]
+    parsed = convert_all(str_to_float, texts, dtype=pl.Float64, decimal=decimal)
+    assert parsed == [float(value) for _, value in numbers], texts
+
+
+@given(
+    st.sampled_from([",", "."]).flatmap(
+        lambda decimal: st.tuples(
+            st.just(decimal),
+            st.lists(
+                written_numbers(decimal, whole=False, unambiguous=True), max_size=20
+            ),
+        )
+    )
+)
+def test_float_in_the_other_notation(
+    case: tuple[str, list[tuple[str, Decimal]]],
+) -> None:
+    written_with, numbers = case
+    texts = [text for text, _ in numbers]
+    other = "." if written_with == "," else ","
+    parsed = convert_all(str_to_float, texts, dtype=pl.Float64, decimal=other)
+    assert parsed == [float(value) for _, value in numbers], texts
+
+
 # --- str_to_int -----------------------------------------------------------------------
 
 
@@ -177,6 +282,21 @@ def test_english_float(text: str, expected: float) -> None:
 )
 def test_int(text: str, expected: int | None) -> None:
     assert convert(str_to_int, text) == expected
+
+
+@given(
+    st.sampled_from([",", "."]).flatmap(
+        lambda decimal: st.tuples(
+            st.just(decimal),
+            st.lists(written_numbers(decimal, whole=True), max_size=20),
+        )
+    )
+)
+def test_int_round_trip(case: tuple[str, list[tuple[str, Decimal]]]) -> None:
+    decimal, numbers = case
+    texts = [text for text, _ in numbers]
+    parsed = convert_all(str_to_int, texts, dtype=pl.Int64, decimal=decimal)
+    assert parsed == [int(value) for _, value in numbers], texts
 
 
 # --- str_to_bool ----------------------------------------------------------------------
@@ -252,6 +372,27 @@ def test_small_years() -> None:
 
 def test_us_dates() -> None:
     assert convert(str_to_date, "01/02/2026", ["%m/%d/%Y"]) == date(2026, 1, 2)
+
+
+_FORMATS = ["%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d"]
+_TWO_DIGIT_FORMATS = ["%d.%m.%y", "%d/%m/%y"]
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.tuples(st.dates(date(1000, 1, 1)), st.sampled_from(_FORMATS)),
+            st.tuples(
+                st.dates(date(1970, 1, 1), date(2069, 12, 31)),
+                st.sampled_from(_TWO_DIGIT_FORMATS),
+            ),
+        ),
+        max_size=20,
+    )
+)
+def test_date_round_trip(dates: list[tuple[date, str]]) -> None:
+    texts = [day.strftime(format) for day, format in dates]
+    assert convert_all(str_to_date, texts) == [day for day, _ in dates], texts
 
 
 # --- invalid text in every str_to_* function ------------------------------------------
