@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     s3_bucket: str
-    s3_endpoint_url: AnyHttpUrl | None = None
+    s3_endpoint_url: AnyHttpUrl
     database_dsn: PostgresDsn
 
     @property
