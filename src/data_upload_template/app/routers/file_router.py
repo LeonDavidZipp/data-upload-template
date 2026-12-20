@@ -7,8 +7,13 @@ from sqlalchemy.exc import IntegrityError
 from ...config import get_settings
 from ...db import File, FileRead
 from ...s3 import PresignedUpload, S3ObjectChangedError, S3ObjectNotFoundError
-from ..dependencies import FilesDBDep, S3Dep, S3SignerDep
-from ..dependencies.auth import FileAccessDep, ProjectWriteDep
+from ..dependencies import (
+    FileAccessDep,
+    FilesDBDep,
+    ProjectWriteDep,
+    S3Dep,
+    S3SignerDep,
+)
 from ..exceptions import (
     FileAlreadyRegisteredError,
     FileContentMismatchError,
