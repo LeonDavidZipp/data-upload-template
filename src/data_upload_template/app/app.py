@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from .cors import add_cors
 from .exceptions import add_exception_handlers
 
 
@@ -15,3 +16,4 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(lifespan=lifespan)
 add_exception_handlers(app)
+add_cors(app)
