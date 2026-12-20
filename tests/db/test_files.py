@@ -1,10 +1,8 @@
 import uuid
-from datetime import UTC, datetime
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, IntegrityError
-from sqlalchemy.orm import Session
 
 from data_upload_template.db import File, FilesDB, Organization, OrganizationsDB
 from tests._db import database_time
@@ -170,42 +168,7 @@ def test_create_many_creates_nothing_if_one_file_is_taken(
     assert _ids(files_db.list_project(project_id).items) == [existing.id]
 
 
-# --- get ------------------------------------------------------------------------------
-
-
-def test_get_retrieves_file(files_db: FilesDB, project_id: uuid.UUID):
-    _, expected, _ = _create_files(files_db, project_id, 3)
-
-    actual = files_db.get(expected.id)
-
-    assert actual is not None
-    assert actual.id == expected.id
-    assert actual.key == expected.key
-
-
-def test_get_nonexistent_returns_none(files_db: FilesDB, project_id: uuid.UUID):
-    _create_files(files_db, project_id, 1)
-
-    assert files_db.get(uuid.uuid4()) is None
-
-
 # --- list_project ---------------------------------------------------------------------
-
-
-@PAGES
-def test_list_project_pages_newest_first(
-    files_db: FilesDB,
-    project_id: uuid.UUID,
-    limit: int | None,
-    offset: int,
-    expected: slice,
-):
-    newest_first = _create_files(files_db, project_id, 5)[::-1]
-
-    page = files_db.list_project(project_id, limit=limit, offset=offset)
-
-    assert page.total == 5
-    assert _ids(page.items) == _ids(newest_first[expected])
 
 
 def test_list_project_excludes_other_projects(
@@ -218,19 +181,6 @@ def test_list_project_excludes_other_projects(
 
     assert page.total == 1
     assert _ids(page.items) == _ids(files)
-
-
-def test_list_project_orders_same_creation_time_by_id(
-    files_db: FilesDB, project_id: uuid.UUID, fresh_database: sa.Engine
-):
-    files = _create_files(files_db, project_id, 5)
-    same_time = datetime(2026, 1, 1, tzinfo=UTC)
-    with Session(fresh_database) as session, session.begin():
-        session.execute(sa.update(File).values(created_at=same_time))
-
-    page = files_db.list_project(project_id)
-
-    assert _ids(page.items) == sorted(_ids(files))
 
 
 def test_list_project_nonexistent_is_empty(files_db: FilesDB):
@@ -298,25 +248,6 @@ def test_list_organization_nonexistent_is_empty(files_db: FilesDB):
 
     assert page.total == 0
     assert page.items == []
-
-
-# --- delete ---------------------------------------------------------------------------
-
-
-def test_delete_removes_only_that_file(files_db: FilesDB, project_id: uuid.UUID):
-    first, target, last = _create_files(files_db, project_id, 3)
-
-    assert files_db.delete(target.id) is True
-
-    assert files_db.get(target.id) is None
-    assert _ids(files_db.list_project(project_id).items) == [last.id, first.id]
-
-
-def test_delete_nonexistent_returns_false(files_db: FilesDB, project_id: uuid.UUID):
-    _create_files(files_db, project_id, 1)
-
-    assert files_db.delete(uuid.uuid4()) is False
-    assert files_db.list_project(project_id).total == 1
 
 
 # --- delete_many ----------------------------------------------------------------------

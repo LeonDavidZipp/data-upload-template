@@ -12,6 +12,7 @@ from data_upload_template.db import (
     Organization,
     OrganizationsDB,
     OrganizationUsersDB,
+    ProjectsDB,
     UsersDB,
     migrate,
 )
@@ -101,6 +102,12 @@ def organizations_db(fresh_database: sa.Engine) -> OrganizationsDB:
 def organization_users_db(fresh_database: sa.Engine) -> OrganizationUsersDB:
     """Returns the memberships interactor on a freshly migrated, empty database."""
     return OrganizationUsersDB(fresh_database)
+
+
+@pytest.fixture
+def projects_db(fresh_database: sa.Engine) -> ProjectsDB:
+    """Returns the projects interactor on a freshly migrated, empty database."""
+    return ProjectsDB(fresh_database)
 
 
 @pytest.fixture

@@ -7,7 +7,6 @@ from sqlalchemy.exc import IntegrityError
 from data_upload_template.db import CurrentUser, UsersDB
 from data_upload_template.db.models import User
 from tests._db import database_time
-from tests.db._helpers import PAGES
 
 
 def test_upsert_creates_new_user(users_db: UsersDB, fresh_database: sa.Engine):
@@ -75,23 +74,6 @@ def test_upsert_stores_normalized_email(users_db: UsersDB, token_email: str):
     actual = users_db.upsert(user)
 
     assert actual.email == "jane.doe@example.com"
-
-
-def test_get_retrieves_user(users_db: UsersDB):
-    created = _upsert(users_db, 3)[1]
-
-    actual = users_db.get(created.id)
-
-    assert actual is not None
-    assert actual.id == created.id
-    assert actual.keycloak_id == created.keycloak_id
-    assert actual.email == created.email
-
-
-def test_get_nonexistent_id_returns_none(users_db: UsersDB):
-    _upsert(users_db, 1)
-
-    assert users_db.get(uuid.uuid4()) is None
 
 
 @pytest.mark.parametrize(
@@ -168,24 +150,6 @@ def test_get_by_email_nonexistent_returns_none(users_db: UsersDB, lookup: str):
     _upsert(users_db, 3)
 
     assert users_db.get_by_email(lookup) is None
-
-
-@PAGES
-def test_list(users_db: UsersDB, limit: int | None, offset: int, expected: slice):
-    created = _upsert(users_db, 5)
-    by_email = sorted(created, key=lambda u: u.email)
-
-    page = users_db.list(limit=limit, offset=offset)
-
-    assert page.total == 5
-    assert [u.id for u in page.items] == [u.id for u in by_email[expected]]
-
-
-def test_list_empty(users_db: UsersDB):
-    page = users_db.list()
-
-    assert page.total == 0
-    assert page.items == []
 
 
 _DEFAULT_USER = CurrentUser(

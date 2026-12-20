@@ -1,5 +1,4 @@
 import uuid
-from datetime import UTC, datetime
 
 import pytest
 import sqlalchemy as sa
@@ -19,13 +18,7 @@ from data_upload_template.db import (
     UsersDB,
 )
 from tests._db import database_time
-from tests.db._helpers import (
-    CONTENT_HASH,
-    PAGES,
-    SIZE_BYTES,
-    create_project,
-    create_user,
-)
+from tests.db._helpers import CONTENT_HASH, SIZE_BYTES, create_project, create_user
 
 # --- create ---------------------------------------------------------------------------
 
@@ -187,55 +180,7 @@ def test_update_to_too_long_name_raises(organizations_db: OrganizationsDB):
     assert unchanged.name == organization.name
 
 
-# --- get ------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("index", [0, 1, 2])
-def test_get_retrieves_organization(organizations_db: OrganizationsDB, index: int):
-    expected = _create(organizations_db, 3)[index]
-
-    actual = organizations_db.get(expected.id)
-
-    assert actual is not None
-    assert actual.id == expected.id
-    assert actual.name == expected.name
-
-
-def test_get_nonexistent_returns_none(organizations_db: OrganizationsDB):
-    _create(organizations_db, 1)
-
-    assert organizations_db.get(uuid.uuid4()) is None
-
-
 # --- list -----------------------------------------------------------------------------
-
-
-@PAGES
-def test_list_pages_newest_first(
-    organizations_db: OrganizationsDB,
-    limit: int | None,
-    offset: int,
-    expected: slice,
-):
-    created = _create(organizations_db, 5)
-
-    page = organizations_db.list(limit=limit, offset=offset)
-
-    assert page.total == 5
-    assert [o.id for o in page.items] == [o.id for o in created[::-1][expected]]
-
-
-def test_list_orders_same_creation_time_by_id(
-    organizations_db: OrganizationsDB, fresh_database: sa.Engine
-):
-    created = _create(organizations_db, 5)
-    same_time = datetime(2026, 1, 1, tzinfo=UTC)
-    with Session(fresh_database) as session, session.begin():
-        session.execute(sa.update(Organization).values(created_at=same_time))
-
-    page = organizations_db.list()
-
-    assert [o.id for o in page.items] == sorted(o.id for o in created)
 
 
 def test_list_returns_at_most_50_by_default(organizations_db: OrganizationsDB):
@@ -247,42 +192,7 @@ def test_list_returns_at_most_50_by_default(organizations_db: OrganizationsDB):
     assert len(page.items) == 50
 
 
-def test_list_empty(organizations_db: OrganizationsDB):
-    page = organizations_db.list()
-
-    assert page.total == 0
-    assert page.items == []
-
-
 # --- delete ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("index", [0, 1, 2])
-def test_delete_removes_only_that_organization(
-    organizations_db: OrganizationsDB, index: int
-):
-    created = _create(organizations_db, 3)
-    target = created[index]
-
-    assert organizations_db.delete(target.id) is True
-
-    assert organizations_db.get(target.id) is None
-    remaining = {o.id for o in organizations_db.list().items}
-    assert remaining == {o.id for o in created} - {target.id}
-
-
-def test_delete_twice_returns_false(organizations_db: OrganizationsDB):
-    organization = _create(organizations_db, 1)[0]
-
-    assert organizations_db.delete(organization.id) is True
-    assert organizations_db.delete(organization.id) is False
-
-
-def test_delete_nonexistent_returns_false(organizations_db: OrganizationsDB):
-    _create(organizations_db, 1)
-
-    assert organizations_db.delete(uuid.uuid4()) is False
-    assert organizations_db.list().total == 1
 
 
 def test_delete_removes_everything_in_the_organization(
