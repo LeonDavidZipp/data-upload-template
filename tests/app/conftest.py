@@ -3,15 +3,18 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from mypy_boto3_s3 import S3Client
 
 from data_upload_template.app import app
 from data_upload_template.config import get_settings
-from data_upload_template.db import DB
 
 
 @pytest.fixture(scope="function")
-def client(initialized_db: DB, s3_container: None) -> Generator[TestClient, Any, None]:
+def client(
+    fresh_database: sa.Engine, s3_client: S3Client
+) -> Generator[TestClient, Any, None]:
     """Runs the app against the test database and the mocked S3.
 
     Yields:
