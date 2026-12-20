@@ -1,8 +1,6 @@
 [project]
-authors = [{name = "Leon David Zipp", email = "leondavidzipp@gmx.de"}]
-dependencies = [
-    "boto3>=1.44.19",
-]
+authors = [{ name = "Leon David Zipp", email = "leondavidzipp@gmx.de" }]
+dependencies = ["boto3>=1.44.19"]
 name = "data-upload-template"
 requires-python = ">= 3.12"
 version = "0.1.0"
@@ -19,6 +17,24 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 data_upload_template = { path = ".", editable = true }
 
 [tool.pixi.tasks]
+run = { cmd = "docker compose up --build -d", description = "Build and start the whole stack in the background" }
+deps = { cmd = "docker compose up -d postgres-app create-bucket keycloak", description = "Start only the services the API needs, to run the API outside Docker" }
+down = { cmd = "docker compose down", description = "Stop the stack; its data is kept" }
+restart = { cmd = "docker compose up --build -d --force-recreate --no-deps app", description = "Rebuild and restart only the API, for example after code changes" }
+logs = { cmd = "docker compose logs -f --tail=100 {{ service }}", args = [
+    { arg = "service", default = "" },
+], description = "Follow the logs of all services, or one: pixi run logs app" }
+ps = { cmd = "docker compose ps -a", description = "Show the services and their state" }
+
+openapi = { cmd = "python -c 'import json, pathlib; from data_upload_template.app.app import app; pathlib.Path(\"openapi.json\").write_text(json.dumps(app.openapi(), indent=4) + \"\\n\")'", description = "Write the API schema to openapi.json, without starting the service" }
+
+migrate = { cmd = "python -m data_upload_template.db.migrate", description = "Apply all pending migrations" }
+migration = { cmd = "alembic revision --autogenerate -m '{{ message }}'", args = [
+    "message",
+], description = "Generate a migration from model changes: pixi run migration 'add batches'" }
+migrate-down = { cmd = "alembic downgrade -1", description = "Undo the latest migration (can delete data)" }
+migrate-check = { cmd = "alembic check", description = "Fail if the models have changes without a migration" }
+migrate-status = { cmd = "alembic current && alembic history", description = "Show the database's current revision and all migrations" }
 
 [tool.pixi.dependencies]
 sqlalchemy = ">=2.1.10,<3"
@@ -34,8 +50,12 @@ structlog = ">=26.1.0,<27"
 alembic = ">=1.20.1,<2"
 python = "3.14.*"
 fastexcel = ">=0.22.0,<0.23"
+pyjwt = ">=2.15.1,<3"
 
 [tool.pixi.feature.dev.tasks]
+erd = { cmd = "paracelsus inject README.md data_upload_template.db.models:BaseTable --format mermaid", description = "Update the database diagram in README.md from the SQLAlchemy models" }
+erd-check = { cmd = "paracelsus inject README.md data_upload_template.db.models:BaseTable --format mermaid --check", description = "Fail if the diagram in README.md is out of date (for CI)" }
+erd-print = { cmd = "paracelsus graph data_upload_template.db.models:BaseTable --format mermaid", description = "Print the database diagram as Mermaid" }
 pytest = "pytest"
 test = "pytest"
 
@@ -48,12 +68,16 @@ boto3-stubs = ">=1.44.23,<2"
 xlsxwriter = ">=3.2.9,<4"
 requests = ">=2.34.2,<3"
 hypothesis = ">=6.173.2,<7"
+paracelsus = ">=0.15.0,<0.16"
 
 [tool.pixi.environments]
 dev = { features = ["dev"], solve-group = "default" }
 
 [dependency-groups]
 dev = ["moto"]
+
+[tool.alembic]
+script_location = "%(here)s/src/data_upload_template/db/migrations"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
