@@ -391,28 +391,6 @@ class OrganizationUsersDB(BaseDB):
         with self._sessions() as session:
             return session.scalar(query)
 
-    def get_job_role(
-        self, *, user_id: uuid.UUID, job_id: uuid.UUID
-    ) -> OrganizationRole | None:
-        """Returns a user's role in the organization owning a job.
-
-        Args:
-            user_id: The user's id.
-            job_id: The job's id.
-
-        Returns:
-            The role, or ``None`` if the user is not a member or the job does
-            not exist.
-        """
-        query = (
-            select(OrganizationUser.role)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
-            .join(File, File.project_id == Project.id)
-            .where(OrganizationUser.user_id == user_id)
-        )
-        with self._sessions() as session:
-            return session.scalar(query)
-
     def user_is_in_organization(
         self, *, user_id: uuid.UUID, organization_id: uuid.UUID
     ) -> bool:
@@ -469,27 +447,6 @@ class OrganizationUsersDB(BaseDB):
             .join(Project, Project.organization_id == OrganizationUser.organization_id)
             .join(File, File.project_id == Project.id)
             .where(OrganizationUser.user_id == user_id, File.id == file_id)
-            .exists()
-        )
-        with self._sessions() as session:
-            return bool(session.scalar(query))
-
-    def user_can_access_job(self, *, user_id: uuid.UUID, job_id: uuid.UUID) -> bool:
-        """Returns whether a user is a member of the organization owning a job.
-
-        Args:
-            user_id: The user's id.
-            job_id: The job's id.
-
-        Returns:
-            Whether the user belongs to the organization of the project the
-            job's file is in, in any role; ``False`` if the job does not exist.
-        """
-        query = select(
-            select(OrganizationUser)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
-            .join(File, File.project_id == Project.id)
-            .where(OrganizationUser.user_id == user_id)
             .exists()
         )
         with self._sessions() as session:

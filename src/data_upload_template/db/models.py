@@ -153,14 +153,14 @@ class OrganizationUser(TimestampMixin, BaseTable):
 
 
 class Project(UuidMixin, TimestampMixin, BaseTable):
-    """A named collection of uploaded images and the jobs that rate them.
+    """A named collection of uploaded files.
 
     Attributes:
         id: The project's unique identifier.
         name: A short, human-readable name.
         description: An optional longer description.
         files: The files uploaded to this project. Deleting the project
-            deletes them, and with them their jobs.
+            deletes them.
     """
 
     __tablename__ = "projects"
@@ -178,7 +178,7 @@ class Project(UuidMixin, TimestampMixin, BaseTable):
 
 
 class File(UuidMixin, TimestampMixin, BaseTable):
-    """A file uploaded to a project and stored in S3, such as an image of bales.
+    """A file uploaded to a project and stored in S3.
 
     The object's location is kept as bucket and key; :attr:`s3_url` combines
     them.
@@ -192,8 +192,6 @@ class File(UuidMixin, TimestampMixin, BaseTable):
         content_type: The file's media type, for example ``"image/jpeg"``.
         size_bytes: The object's size in bytes.
         project: The project this file belongs to.
-        jobs: The prediction jobs run on this file. Deleting the file deletes
-            them.
     """
 
     __tablename__ = "files"
