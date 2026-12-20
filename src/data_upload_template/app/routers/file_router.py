@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ...config import get_settings
 from ...db import File, FileRead
-from ...s3 import PresignedUpload, S3ObjectNotFoundError
+from ...s3 import PresignedUpload, S3ObjectChangedError, S3ObjectNotFoundError
 from ..dependencies import FilesDBDep, S3Dep, S3SignerDep
 from ..dependencies.auth import FileAccessDep, ProjectWriteDep
 from ..exceptions import (
@@ -65,15 +65,16 @@ def complete_upload(
     content_type = check_claim(body, max_bytes=get_settings().max_upload_bytes)
     key = stored_key(project_id, body, body.key)
     try:
-        size_bytes = s3.get_size(body.key)
-        if size_bytes != body.size_bytes:
+        info = s3.get_info(body.key)
+        if info.size_bytes != body.size_bytes:
             raise FileContentMismatchError(
-                f"file is {size_bytes} bytes, not {body.size_bytes}"
+                f"file is {info.size_bytes} bytes, not {body.size_bytes}"
             )
-        data = s3.download(body.key)
-        check_content(body, data)
+        check_content(body, s3.download(body.key, etag=info.etag))
     except S3ObjectNotFoundError as exc:
         raise UploadNotFoundError(body.key) from exc
+    except S3ObjectChangedError as exc:
+        raise FileContentMismatchError("upload changed while being checked") from exc
     except FileContentMismatchError:
         s3.delete(body.key)
         raise
@@ -90,9 +91,13 @@ def complete_upload(
     except IntegrityError as exc:
         raise FileAlreadyRegisteredError from exc
     try:
-        s3.upload(key, data, content_type=content_type)
-    except Exception:
+        s3.copy(body.key, key, etag=info.etag)
+    except Exception as exc:
         files_db.delete(file.id)
+        if isinstance(exc, S3ObjectChangedError):
+            raise FileContentMismatchError(
+                "upload changed while being checked"
+            ) from exc
         raise
     s3.delete(body.key)
     return file
