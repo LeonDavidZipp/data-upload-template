@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from data_upload_template.db import CurrentUser, UsersDB
 from data_upload_template.db.models import User
 from tests._db import database_time
+from tests.db._helpers import PAGES
 
 
 def test_upsert_creates_new_user(users_db: UsersDB, fresh_database: sa.Engine):
@@ -169,21 +170,7 @@ def test_get_by_email_nonexistent_returns_none(users_db: UsersDB, lookup: str):
     assert users_db.get_by_email(lookup) is None
 
 
-@pytest.mark.parametrize(
-    ("limit", "offset", "expected"),
-    [
-        (None, 0, slice(None)),
-        (50, 0, slice(None)),
-        (2, 0, slice(0, 2)),
-        (2, 1, slice(1, 3)),
-        (2, 4, slice(4, 5)),
-        (5, 0, slice(0, 5)),
-        (None, 3, slice(3, None)),
-        (2, 5, slice(0, 0)),
-        (2, 10, slice(0, 0)),
-        (0, 0, slice(0, 0)),
-    ],
-)
+@PAGES
 def test_list(users_db: UsersDB, limit: int | None, offset: int, expected: slice):
     created = _upsert(users_db, 5)
     by_email = sorted(created, key=lambda u: u.email)

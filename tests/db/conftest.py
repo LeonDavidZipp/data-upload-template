@@ -3,6 +3,7 @@ import sqlalchemy as sa
 
 from data_upload_template.db import (
     FilesDB,
+    Organization,
     OrganizationsDB,
     OrganizationUsersDB,
     UsersDB,
@@ -31,3 +32,9 @@ def organization_users_db(fresh_database: sa.Engine) -> OrganizationUsersDB:
 def files_db(fresh_database: sa.Engine) -> FilesDB:
     """Returns the files interactor on a freshly migrated, empty database."""
     return FilesDB(fresh_database)
+
+
+@pytest.fixture
+def organization(organizations_db: OrganizationsDB) -> Organization:
+    """Returns an organization without members or projects."""
+    return organizations_db.create("Acme")

@@ -7,7 +7,6 @@ from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from data_upload_template.db import (
-    CurrentUser,
     File,
     FilesDB,
     Organization,
@@ -20,6 +19,7 @@ from data_upload_template.db import (
     UsersDB,
 )
 from tests._db import database_time
+from tests.db._helpers import PAGES, create_project, create_user
 
 # --- create ---------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ def test_create_with_admin_adds_only_that_member(
     organization_users_db: OrganizationUsersDB,
     users_db: UsersDB,
 ):
-    admin, other = _create_user(users_db, 0), _create_user(users_db, 1)
+    admin, other = create_user(users_db, 0), create_user(users_db, 1)
 
     organization = organizations_db.create("Acme", admin_id=admin.id)
 
@@ -95,7 +95,7 @@ def test_create_with_admin_adds_only_that_member(
 def test_create_without_admin_adds_no_members(
     organizations_db: OrganizationsDB, users_db: UsersDB, fresh_database: sa.Engine
 ):
-    _create_user(users_db, 0)
+    create_user(users_db, 0)
 
     organizations_db.create("Acme")
 
@@ -204,33 +204,19 @@ def test_get_nonexistent_returns_none(organizations_db: OrganizationsDB):
 # --- list -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("limit", "offset", "expected"),
-    [
-        (None, 0, [4, 3, 2, 1, 0]),
-        (50, 0, [4, 3, 2, 1, 0]),
-        (5, 0, [4, 3, 2, 1, 0]),
-        (2, 0, [4, 3]),
-        (2, 1, [3, 2]),
-        (2, 4, [0]),
-        (None, 3, [1, 0]),
-        (2, 5, []),
-        (2, 10, []),
-        (0, 0, []),
-    ],
-)
+@PAGES
 def test_list_pages_newest_first(
     organizations_db: OrganizationsDB,
     limit: int | None,
     offset: int,
-    expected: list[int],
+    expected: slice,
 ):
     created = _create(organizations_db, 5)
 
     page = organizations_db.list(limit=limit, offset=offset)
 
     assert page.total == 5
-    assert [o.id for o in page.items] == [created[i].id for i in expected]
+    assert [o.id for o in page.items] == [o.id for o in created[::-1][expected]]
 
 
 def test_list_orders_same_creation_time_by_id(
@@ -299,11 +285,11 @@ def test_delete_removes_everything_in_the_organization(
     files_db: FilesDB,
     fresh_database: sa.Engine,
 ):
-    user = _create_user(users_db, 0)
+    user = create_user(users_db, 0)
     target = organizations_db.create("Target", admin_id=user.id)
     other = organizations_db.create("Other", admin_id=user.id)
     for organization in (target, other):
-        project_id = _create_project(fresh_database, organization)
+        project_id = create_project(fresh_database, organization)
         files_db.create(
             project_id, bucket="bucket", key=str(organization.id), size_bytes=1
         )
@@ -329,20 +315,6 @@ def _create(organizations_db: OrganizationsDB, n: int) -> tuple[Organization, ..
         organizations_db.create(f"Organization {i}", f"Description {i}")
         for i in range(n)
     )
-
-
-def _create_user(users_db: UsersDB, i: int) -> User:
-    return users_db.upsert(
-        CurrentUser(id=uuid.uuid4().hex, email=f"user{i}@example.com")
-    )
-
-
-def _create_project(engine: sa.Engine, organization: Organization) -> uuid.UUID:
-    project = Project(id=uuid.uuid4(), name="Project", organization_id=organization.id)
-    project_id = project.id
-    with Session(engine) as session, session.begin():
-        session.add(project)
-    return project_id
 
 
 def _count(
