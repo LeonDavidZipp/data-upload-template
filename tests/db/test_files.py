@@ -243,6 +243,38 @@ def test_list_organization_excludes_other_organizations(
     assert _ids(page.items) == _ids(files)
 
 
+def test_list_organization_keys_covers_all_projects(
+    files_db: FilesDB,
+    organization: Organization,
+    project_id: uuid.UUID,
+    second_project_id: uuid.UUID,
+):
+    files = _create_files(files_db, project_id, 2)
+    files += _create_files(files_db, second_project_id, 1)
+
+    keys = files_db.list_organization_keys(organization.id)
+
+    assert sorted(keys) == sorted(file.key for file in files)
+
+
+def test_list_organization_keys_excludes_other_organizations(
+    files_db: FilesDB,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    project_id: uuid.UUID,
+    fresh_database: sa.Engine,
+):
+    [file] = _create_files(files_db, project_id, 1)
+    other_project_id = create_project(fresh_database, organizations_db.create("Other"))
+    _create_files(files_db, other_project_id, 1)
+
+    assert files_db.list_organization_keys(organization.id) == [file.key]
+
+
+def test_list_organization_keys_nonexistent_is_empty(files_db: FilesDB):
+    assert files_db.list_organization_keys(uuid.uuid4()) == []
+
+
 def test_list_organization_nonexistent_is_empty(files_db: FilesDB):
     page = files_db.list_organization(uuid.uuid4())
 

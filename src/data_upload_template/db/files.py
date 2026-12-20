@@ -139,6 +139,27 @@ class FilesDB(BaseDB):
         with self._sessions() as session:
             return self._page(session, query, limit=limit, offset=offset)
 
+    def list_organization_keys(self, organization_id: uuid.UUID) -> list[str]:
+        """Returns the S3 keys of all files of all projects of an organization.
+
+        Only the keys are read, not the file records, for example to delete the
+        objects together with the organization.
+
+        Args:
+            organization_id: The organization's id.
+
+        Returns:
+            The keys, in no particular order; empty if the organization has no
+            files or does not exist.
+        """
+        query = (
+            select(File.key)
+            .join(Project, File.project_id == Project.id)
+            .where(Project.organization_id == organization_id)
+        )
+        with self._sessions() as session:
+            return list(session.scalars(query))
+
     def delete(self, id: uuid.UUID) -> bool:
         """Deletes one stored file record.
 
