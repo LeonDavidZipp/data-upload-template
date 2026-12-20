@@ -179,6 +179,25 @@ class S3:
 
     # Download
 
+    def get_size(self, key: str) -> int:
+        """Returns an object's size in bytes, without downloading it.
+
+        Args:
+            key: The object key to look up.
+
+        Raises:
+            S3ObjectNotFoundError: If the object does not exist.
+            botocore.exceptions.ClientError: If S3 rejects the request for any
+                other reason.
+        """
+        try:
+            response = self._client.head_object(Bucket=self._bucket, Key=key)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == "404":
+                raise S3ObjectNotFoundError(key) from error
+            raise
+        return response["ContentLength"]
+
     def download(self, key: str) -> bytes:
         """Downloads one object into memory.
 

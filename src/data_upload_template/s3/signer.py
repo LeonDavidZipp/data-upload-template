@@ -79,6 +79,7 @@ class S3Signer:
         key: str,
         *,
         content_type: str | None = None,
+        size_bytes: int | None = None,
         max_size_bytes: int | None = None,
         expiration_seconds: int = 3600,
     ) -> PresignedUpload:
@@ -91,8 +92,10 @@ class S3Signer:
             key: The object key the upload is stored under.
             content_type: The only ``Content-Type`` the upload may have. If
                 omitted, any type is accepted.
-            max_size_bytes: The largest upload accepted, in bytes. If omitted,
-                only S3's own limit of 5 GB applies.
+            size_bytes: The exact size the upload must have, in bytes. Takes
+                precedence over ``max_size_bytes``.
+            max_size_bytes: The largest upload accepted, in bytes. If both sizes
+                are omitted, only S3's own limit of 5 GB applies.
             expiration_seconds: How long the form can be used.
 
         Returns:
@@ -103,7 +106,9 @@ class S3Signer:
         if content_type is not None:
             fields["Content-Type"] = content_type
             conditions.append({"Content-Type": content_type})
-        if max_size_bytes is not None:
+        if size_bytes is not None:
+            conditions.append(["content-length-range", size_bytes, size_bytes])
+        elif max_size_bytes is not None:
             conditions.append(["content-length-range", 0, max_size_bytes])
         post = self._client.generate_presigned_post(
             self._bucket,
@@ -117,6 +122,7 @@ class S3Signer:
             bucket=self._bucket,
             key=key,
             content_type=content_type,
+            size_bytes=size_bytes,
             max_size_bytes=max_size_bytes,
             expiration_seconds=expiration_seconds,
         )

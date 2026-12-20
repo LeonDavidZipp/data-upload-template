@@ -114,6 +114,11 @@ def test_upload_form_limits_size(s3_signer: S3Signer) -> None:
     assert ["content-length-range", 0, 1024] in policy(form)["conditions"]
 
 
+def test_upload_form_requires_exact_size(s3_signer: S3Signer) -> None:
+    form = s3_signer.presign_upload_url("a.csv", size_bytes=3, max_size_bytes=1024)
+    assert ["content-length-range", 3, 3] in policy(form)["conditions"]
+
+
 @pytest.mark.parametrize("seconds", [60, 3600])
 def test_upload_form_expires(s3_signer: S3Signer, seconds: int) -> None:
     form = s3_signer.presign_upload_url("a.csv", expiration_seconds=seconds)
