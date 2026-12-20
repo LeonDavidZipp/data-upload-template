@@ -5,8 +5,12 @@ from data_upload_template.db import (
     BaseSchema,
     BaseTable,
     File,
+    Organization,
+    OrganizationUser,
+    Project,
     TimestampMixin,
     TimestampSchema,
+    User,
     UuidMixin,
 )
 
@@ -87,7 +91,12 @@ _MODELS: list[tuple[type[dy.Schema], TableOrMixin]] = [
 
 # Tables, mixins and schemas that have no counterpart on purpose.
 _WITHOUT_COUNTERPART: set[TableOrMixin | type[dy.Schema]] = {
-    File,  # Written by the app itself, never uploaded as rows.
+    # Written by the app itself, never uploaded as rows.
+    File,
+    Organization,
+    OrganizationUser,
+    Project,
+    User,
     UuidMixin,  # The id is generated, so uploads never contain it.
 }
 
