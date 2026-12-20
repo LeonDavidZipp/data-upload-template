@@ -75,7 +75,7 @@ class User(UuidMixin, TimestampMixin, BaseTable):
         id: The user's identifier within the application.
         keycloak_id: The ``sub`` claim of the user's tokens, which never
             changes, unlike the email address.
-        email: The user's email address, as of the last sign-in.
+        email: The user's email address, as of the last sign-in; unique.
         name: The user's full name, if Keycloak has one.
         preferred_username: The user's Keycloak username, if set.
         organizations: The organizations the user belongs to; add and remove
@@ -85,7 +85,7 @@ class User(UuidMixin, TimestampMixin, BaseTable):
     __tablename__ = "users"
 
     keycloak_id: Mapped[str] = mapped_column(String(255), unique=True)
-    email: Mapped[str] = mapped_column(String(255), index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     name: Mapped[str | None] = mapped_column(String(255))
     preferred_username: Mapped[str | None] = mapped_column(String(255))
 

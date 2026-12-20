@@ -92,7 +92,8 @@ class BaseDB:
     ) -> Page[M]:
         """Runs a query for one page and counts all matches in the same statement.
 
-        Only a page past the end needs a second statement for the count.
+        Only an empty page that is past the end, or has a limit of 0, needs a
+        second statement for the count.
 
         Args:
             session: The session to run the query in.
@@ -109,7 +110,7 @@ class BaseDB:
         count = 0
         for item, count in rows:
             items.append(item)
-        if items or offset == 0:
+        if items or (offset == 0 and limit != 0):
             return Page(items, count)
         matches = select(func.count()).select_from(query.order_by(None).subquery())
         return Page(items, session.scalar(matches) or 0)

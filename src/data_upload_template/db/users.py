@@ -43,6 +43,10 @@ class UsersDB(BaseDB):
 
         Returns:
             The user, with the profile from the token.
+
+        Raises:
+            sqlalchemy.exc.IntegrityError: If another user already has the
+                email address.
         """
         statement = insert(User).values(
             keycloak_id=user.id,
@@ -83,15 +87,9 @@ class UsersDB(BaseDB):
             email: The email address.
 
         Returns:
-            The user, or ``None`` if nobody with this address has signed in. If
-            several users share it, the one who signed up first.
+            The user, or ``None`` if nobody with this address has signed in.
         """
-        query = (
-            select(User)
-            .where(User.email == email.strip().lower())
-            .order_by(User.created_at, User.id)
-            .limit(1)
-        )
+        query = select(User).where(User.email == email.strip().lower())
         with self._sessions() as session:
             return session.scalar(query)
 

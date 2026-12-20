@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from data_upload_template.db import CurrentUser, UsersDB
 from data_upload_template.db.models import User
@@ -111,14 +112,37 @@ def test_get_by_email_retrieves_user(users_db: UsersDB, lookup: str):
     assert actual.id == created.id
 
 
-def test_get_by_email_shared_address_returns_first_user(users_db: UsersDB):
-    first = _upsert(users_db, 1)[0]
-    users_db.upsert(_DEFAULT_USER.model_copy(update={"id": uuid.uuid4().hex}))
+@pytest.mark.parametrize(
+    "token_email",
+    ["jane.doe@example.com", "JANE.DOE@example.com", "  Jane.Doe@Example.com "],
+)
+def test_upsert_new_user_with_taken_email_raises(users_db: UsersDB, token_email: str):
+    existing = _upsert(users_db, 1)[0]
+    other = CurrentUser.model_validate(
+        _DEFAULT_USER.model_dump() | {"id": uuid.uuid4().hex, "email": token_email}
+    )
 
-    actual = users_db.get_by_email(_DEFAULT_USER.email)
+    with pytest.raises(IntegrityError):
+        users_db.upsert(other)
 
-    assert actual is not None
-    assert actual.id == first.id
+    table = users_db.list()
+    assert table.total == 1
+    assert table.items[0].id == existing.id
+    assert table.items[0].keycloak_id == existing.keycloak_id
+
+
+def test_upsert_existing_user_to_taken_email_raises(users_db: UsersDB):
+    first, second = _upsert(users_db, 2)
+    changed = _user(1).model_copy(
+        update={"id": second.keycloak_id, "email": first.email}
+    )
+
+    with pytest.raises(IntegrityError):
+        users_db.upsert(changed)
+
+    unchanged = users_db.get(second.id)
+    assert unchanged is not None
+    assert unchanged.email == second.email
 
 
 @pytest.mark.parametrize(
