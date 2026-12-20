@@ -45,17 +45,17 @@ class ProjectsDB(BaseDB):
             session.add(project)
             return project
 
-    def get(self, project_id: uuid.UUID) -> Project | None:
+    def get(self, id: uuid.UUID) -> Project | None:
         """Returns one project.
 
         Args:
-            project_id: The project's id.
+            id: The project's id.
 
         Returns:
             The project, or ``None`` if it does not exist.
         """
         with self._sessions() as session:
-            return session.get(Project, project_id)
+            return session.get(Project, id)
 
     def list(
         self,
@@ -87,7 +87,7 @@ class ProjectsDB(BaseDB):
 
     def update(
         self,
-        project_id: uuid.UUID,
+        id: uuid.UUID,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -95,7 +95,7 @@ class ProjectsDB(BaseDB):
         """Updates a project's name or description; ``None`` leaves a field unchanged.
 
         Args:
-            project_id: The project's id.
+            id: The project's id.
             name: The new name.
             description: The new description.
 
@@ -103,20 +103,20 @@ class ProjectsDB(BaseDB):
             The updated project, or ``None`` if it does not exist.
         """
         values = given(name=name, description=description)
-        return self._update(Project, [Project.id == project_id], values)
+        return self._update(Project, [Project.id == id], values)
 
-    def delete(self, project_id: uuid.UUID) -> bool:
+    def delete(self, id: uuid.UUID) -> bool:
         """Deletes a project together with its file records and their jobs.
 
         The files themselves stay in S3; delete them there separately.
 
         Args:
-            project_id: The project's id.
+            id: The project's id.
 
         Returns:
             Whether the project existed.
         """
-        return self._delete(Project, [Project.id == project_id])
+        return self._delete(Project, [Project.id == id])
 
     def count(self, organization_id: uuid.UUID | None = None) -> int:
         """Returns how many projects there are.
