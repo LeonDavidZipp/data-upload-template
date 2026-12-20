@@ -1,7 +1,6 @@
 import os
 from collections.abc import Generator
 
-import boto3
 import pytest
 import sqlalchemy as sa
 from moto import mock_aws
@@ -9,10 +8,10 @@ from mypy_boto3_s3 import S3Client
 from testcontainers.community.postgres import PostgresContainer
 
 from data_upload_template.db import migrate
+from data_upload_template.s3 import S3, S3Signer
 from tests._db import engine as db_engine
 from tests._db import truncate_all
-
-TEST_BUCKET = "bale-evaluation-test"
+from tests._s3 import TEST_BUCKET, TEST_ENV, make_s3_client
 
 
 @pytest.fixture(scope="session")
@@ -42,35 +41,38 @@ def fresh_database(engine: sa.Engine) -> Generator[sa.Engine]:
     truncate_all(engine)
 
 
-@pytest.fixture(scope="session")
-def mocked_s3() -> Generator[None]:
-    """Replaces AWS with an in-memory mock and creates the test bucket.
+@pytest.fixture
+def mocked_aws(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """Replaces AWS with moto's in-memory mock for one test.
 
-    Also sets the bucket name and fake AWS credentials in the environment.
-    Tests should use :func:`s3_container` instead, which cleans up after them.
+    Each test gets a new, empty mock, so nothing needs cleaning up. Sets fake
+    credentials and the test bucket in the environment, restored afterwards,
+    so clients created elsewhere, such as by the app, use the mock too.
 
     Yields:
-        Nothing; the mock is active until the test session ends.
+        Nothing; every boto3 client created meanwhile talks to the mock.
     """
+    for name, value in TEST_ENV.items():
+        monkeypatch.setenv(name, value)
     with mock_aws():
-        os.environ["S3_BUCKET"] = TEST_BUCKET
-        os.environ["AWS_ACCESS_KEY_ID"] = "testing"
-        os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
-        os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
-
-        s3_client: S3Client = boto3.client("s3", region_name="us-east-1")  # type: ignore
-        s3_client.create_bucket(Bucket=TEST_BUCKET)
         yield
 
 
 @pytest.fixture
-def s3_container(mocked_s3: None) -> Generator[None]:
-    """Provides the mocked S3 and empties the test bucket after each test.
+def s3_client(mocked_aws: None) -> S3Client:
+    """Returns a client for the mocked S3, in which the empty test bucket exists."""
+    client = make_s3_client()
+    client.create_bucket(Bucket=TEST_BUCKET)
+    return client
 
-    Yields:
-        Nothing; use boto3 as usual to reach the mock.
-    """
-    yield
-    s3 = boto3.resource("s3", region_name="us-east-1")  # type: ignore
-    bucket = s3.Bucket(TEST_BUCKET)
-    bucket.objects.all().delete()
+
+@pytest.fixture
+def s3(s3_client: S3Client) -> S3:
+    """Returns the S3 connector for the mocked test bucket."""
+    return S3(s3_client, TEST_BUCKET)
+
+
+@pytest.fixture
+def s3_signer(s3_client: S3Client) -> S3Signer:
+    """Returns the signer for the mocked test bucket."""
+    return S3Signer(s3_client, TEST_BUCKET)
