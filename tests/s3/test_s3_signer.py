@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import requests
+from fastapi import status
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from mypy_boto3_s3 import S3Client
@@ -151,7 +152,7 @@ def test_upload_form_uploads(s3_signer: S3Signer, s3_client: S3Client) -> None:
     data = b"x,y\n1,2\n"
     form = sign_upload(s3_signer, data=data, content_type="text/csv")
 
-    assert post(form, data).status_code == 204
+    assert post(form, data).status_code == status.HTTP_204_NO_CONTENT
     stored = s3_client.get_object(Bucket=BUCKET, Key="a.csv")
     assert stored["Body"].read() == data
     assert stored["ContentType"] == "text/csv"
@@ -167,7 +168,7 @@ def test_any_key_uploads(
     assert form.fields["key"] == key
     assert {"key": key} in policy(form)["conditions"]
 
-    assert post(form, data).status_code == 204
+    assert post(form, data).status_code == status.HTTP_204_NO_CONTENT
     assert s3_client.get_object(Bucket=BUCKET, Key=key)["Body"].read() == data
 
 
@@ -226,13 +227,13 @@ def test_download_link_downloads(s3_signer: S3Signer, s3_client: S3Client) -> No
     s3_client.put_object(Bucket=BUCKET, Key="a.csv", Body=b"x,y\n1,2\n")
     response = requests.get(s3_signer.presign_download_url("a.csv"))
 
-    assert response.status_code == 200
+    assert response.status_code == status.HTTP_200_OK
     assert response.content == b"x,y\n1,2\n"
 
 
 def test_download_link_for_missing_object(s3_signer: S3Signer) -> None:
     url = s3_signer.presign_download_url("missing.csv")
-    assert requests.get(url).status_code == 404
+    assert requests.get(url).status_code == status.HTTP_404_NOT_FOUND
 
 
 @shared_bucket
@@ -244,7 +245,7 @@ def test_any_key_downloads(
     s3_client.put_object(Bucket=BUCKET, Key=key, Body=data)
     response = requests.get(s3_signer.presign_download_url(key))
 
-    assert response.status_code == 200
+    assert response.status_code == status.HTTP_200_OK
     assert response.content == data
 
 
@@ -265,5 +266,5 @@ def test_dot_segment_keys_download(
 ) -> None:
     s3_client.put_object(Bucket=BUCKET, Key=key, Body=b"x")
     response = requests.get(s3_signer.presign_download_url(key))
-    assert response.status_code == 200
+    assert response.status_code == status.HTTP_200_OK
     assert response.content == b"x"
