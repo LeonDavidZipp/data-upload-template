@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -194,14 +196,19 @@ class File(UuidMixin, TimestampMixin, BaseTable):
             them.
     """
 
-    __tablename__ = "stored_files"
+    __tablename__ = "files"
     __table_args__ = (sa.UniqueConstraint("bucket", "key"),)
 
-    bucket: Mapped[str] = mapped_column(sa.String(63))
-    key: Mapped[str] = mapped_column(sa.String(1024))
-    filename: Mapped[str | None] = mapped_column(sa.String(255))
-    content_type: Mapped[str | None] = mapped_column(sa.String(255))
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    bucket: Mapped[str] = mapped_column(String(63))
+    key: Mapped[str] = mapped_column(String(1024))
+    filename: Mapped[str | None] = mapped_column(String(255))
+    content_type: Mapped[str | None] = mapped_column(String(255))
     size_bytes: Mapped[int]
+
+    project: Mapped[Project] = relationship(back_populates="files")
 
     @property
     def s3_url(self) -> str:
