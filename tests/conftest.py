@@ -1,6 +1,5 @@
 import os
 from collections.abc import Generator
-from typing import Any
 
 import boto3
 import pytest
@@ -9,7 +8,8 @@ from moto import mock_aws
 from mypy_boto3_s3 import S3Client
 from testcontainers.community.postgres import PostgresContainer
 
-from data_upload_template.db import DB
+from data_upload_template.db import migrate
+from tests._db import engine as db_engine
 from tests._db import truncate_all
 
 TEST_BUCKET = "bale-evaluation-test"
@@ -30,40 +30,16 @@ def postgres_container() -> Generator[PostgresContainer]:
 
 
 @pytest.fixture(scope="session")
-def db(postgres_container: PostgresContainer) -> Generator[DB, Any, None]:
-    """Connects to the Postgres container.
-
-    Yields:
-        A database client without any tables yet.
-    """
-    url = postgres_container.get_connection_url(driver="psycopg")
-    engine = sa.create_engine(url)
-    yield DB(engine)
-    engine.dispose()
+def engine(postgres_container: PostgresContainer) -> Generator[sa.Engine]:
+    with db_engine(postgres_container) as eng:
+        yield eng
 
 
-@pytest.fixture(scope="session")
-def migrated_db(db: DB) -> DB:
-    """Creates the tables, once per test session.
-
-    Tests should use :func:`initialized_db` instead, which cleans up after them.
-
-    Returns:
-        The migrated database.
-    """
-    db.migrate()
-    return db
-
-
-@pytest.fixture
-def initialized_db(migrated_db: DB) -> Generator[DB]:
-    """Provides the migrated database and empties its tables after each test.
-
-    Yields:
-        The migrated database, without any rows.
-    """
-    yield migrated_db
-    truncate_all(migrated_db)
+@pytest.fixture(scope="function")
+def fresh_database(engine: sa.Engine) -> Generator[sa.Engine]:
+    migrate.migrate(engine)
+    yield engine
+    truncate_all(engine)
 
 
 @pytest.fixture(scope="session")
