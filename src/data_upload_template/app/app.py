@@ -8,7 +8,7 @@ from .cors import add_cors
 from .dependencies.db import get_engine
 from .exceptions import add_exception_handlers
 from .logger import add_request_logging
-from .routers import file_router
+from .routers import include_routers
 
 
 @asynccontextmanager
@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(file_router)
+include_routers(app)
 add_exception_handlers(app)
 add_cors(app)
 add_request_logging(app)
