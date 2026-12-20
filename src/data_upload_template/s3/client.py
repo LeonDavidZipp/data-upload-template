@@ -49,6 +49,36 @@ class S3ObjectNotFoundError(Exception):
         super().__init__(f"object not found: {key}")
 
 
+class S3ObjectChangedError(Exception):
+    """Raised when an object no longer has the content the caller expects.
+
+    Attributes:
+        key: The key of the object that changed.
+    """
+
+    def __init__(self, key: str) -> None:
+        """Initializes the error.
+
+        Args:
+            key: The key of the object that changed.
+        """
+        self.key = key
+        super().__init__(f"object changed: {key}")
+
+
+@dataclass(frozen=True, slots=True)
+class ObjectInfo:
+    """What S3 knows about an object without downloading it.
+
+    Attributes:
+        size_bytes: The object's size in bytes.
+        etag: Identifies the object's current content; it changes with it.
+    """
+
+    size_bytes: int
+    etag: str
+
+
 @dataclass(frozen=True, slots=True)
 class DeleteError:
     """A single key that S3 failed to delete.
@@ -179,8 +209,8 @@ class S3:
 
     # Download
 
-    def get_size(self, key: str) -> int:
-        """Returns an object's size in bytes, without downloading it.
+    def get_info(self, key: str) -> ObjectInfo:
+        """Returns an object's size and etag, without downloading it.
 
         Args:
             key: The object key to look up.
@@ -196,27 +226,33 @@ class S3:
             if error.response.get("Error", {}).get("Code") == "404":
                 raise S3ObjectNotFoundError(key) from error
             raise
-        return response["ContentLength"]
+        return ObjectInfo(response["ContentLength"], response["ETag"])
 
-    def download(self, key: str) -> bytes:
+    def download(self, key: str, *, etag: str | None = None) -> bytes:
         """Downloads one object into memory.
 
         Args:
             key: The object key to read.
+            etag: If given, only download the object if it still has this etag.
 
         Returns:
             The object's full contents.
 
         Raises:
             S3ObjectNotFoundError: If the object does not exist.
+            S3ObjectChangedError: If the object has another etag.
             botocore.exceptions.ClientError: If S3 rejects the request for any
                 other reason.
         """
         try:
-            response = self._client.get_object(Bucket=self._bucket, Key=key)
+            if etag is None:
+                response = self._client.get_object(Bucket=self._bucket, Key=key)
+            else:
+                response = self._client.get_object(
+                    Bucket=self._bucket, Key=key, IfMatch=etag
+                )
         except ClientError as error:
-            if error.response.get("Error", {}).get("Code") == "NoSuchKey":
-                raise S3ObjectNotFoundError(key) from error
+            _raise_if_missing_or_changed(key, error)
             raise
         with response["Body"] as stream:
             data = stream.read()
@@ -244,6 +280,42 @@ class S3:
         unique_keys = list(dict.fromkeys(keys))
         results = self._run_parallel(self.download, unique_keys)
         return dict(zip(unique_keys, results, strict=True))
+
+    # Copy
+
+    def copy(self, source_key: str, target_key: str, *, etag: str) -> None:
+        """Copies one object within the bucket, replacing any object at the target.
+
+        S3 copies the content and its ``Content-Type`` itself; nothing passes
+        through the application.
+
+        Args:
+            source_key: The object key to copy from.
+            target_key: The object key to copy to.
+            etag: Only copy the source if it still has this etag.
+
+        Raises:
+            S3ObjectNotFoundError: If the source does not exist.
+            S3ObjectChangedError: If the source has another etag.
+            botocore.exceptions.ClientError: If S3 rejects the request for any
+                other reason.
+        """
+        try:
+            self._client.copy_object(
+                Bucket=self._bucket,
+                Key=target_key,
+                CopySource={"Bucket": self._bucket, "Key": source_key},
+                CopySourceIfMatch=etag,
+            )
+        except ClientError as error:
+            _raise_if_missing_or_changed(source_key, error)
+            raise
+        logger.debug(
+            "s3 object copied",
+            bucket=self._bucket,
+            source_key=source_key,
+            target_key=target_key,
+        )
 
     # Delete
 
@@ -340,3 +412,14 @@ class S3:
             except BaseException:
                 executor.shutdown(wait=True, cancel_futures=True)
                 raise
+
+
+def _raise_if_missing_or_changed(key: str, error: ClientError) -> None:
+    """Raises this module's own error for a missing or changed object."""
+    match error.response.get("Error", {}).get("Code"):
+        case "NoSuchKey":
+            raise S3ObjectNotFoundError(key) from error
+        case "PreconditionFailed":
+            raise S3ObjectChangedError(key) from error
+        case _:
+            return
