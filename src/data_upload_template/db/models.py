@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Enum, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -63,6 +64,16 @@ class TimestampMixin(BaseMixin):
     )
 
 
+class BaseRead(BaseModel):
+    """Base class for the API's view of a table.
+
+    Each table has one, named after it, with all of its columns but none of its
+    relationships. Create it from a row with ``model_validate``.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class User(UuidMixin, TimestampMixin, BaseTable):
     """A person who signs in through Keycloak.
 
@@ -94,6 +105,18 @@ class User(UuidMixin, TimestampMixin, BaseTable):
     )
 
 
+class UserRead(BaseRead):
+    """Every column of :class:`User`."""
+
+    id: uuid.UUID
+    keycloak_id: str
+    email: str
+    name: str | None
+    preferred_username: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
 class Organization(UuidMixin, TimestampMixin, BaseTable):
     __tablename__ = "organizations"
 
@@ -108,6 +131,16 @@ class Organization(UuidMixin, TimestampMixin, BaseTable):
     users: Mapped[list[User]] = relationship(
         secondary="organization_users", viewonly=True, order_by="User.email"
     )
+
+
+class OrganizationRead(BaseRead):
+    """Every column of :class:`Organization`."""
+
+    id: uuid.UUID
+    name: str
+    description: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 def _enum_values(enum: type[StrEnum]) -> list[str]:
@@ -152,6 +185,16 @@ class OrganizationUser(TimestampMixin, BaseTable):
     )
 
 
+class OrganizationUserRead(BaseRead):
+    """Every column of :class:`OrganizationUser`."""
+
+    organization_id: uuid.UUID
+    user_id: uuid.UUID
+    role: OrganizationRole
+    created_at: datetime
+    updated_at: datetime
+
+
 class Project(UuidMixin, TimestampMixin, BaseTable):
     """A named collection of uploaded files.
 
@@ -175,6 +218,17 @@ class Project(UuidMixin, TimestampMixin, BaseTable):
     files: Mapped[list[File]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
     )
+
+
+class ProjectRead(BaseRead):
+    """Every column of :class:`Project`."""
+
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    description: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class File(UuidMixin, TimestampMixin, BaseTable):
@@ -206,3 +260,17 @@ class File(UuidMixin, TimestampMixin, BaseTable):
     size_bytes: Mapped[int]
 
     project: Mapped[Project] = relationship(back_populates="files")
+
+
+class FileRead(BaseRead):
+    """Every column of :class:`File`."""
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    key: str
+    filename: str | None
+    content_type: str | None
+    content_hash: str
+    size_bytes: int
+    created_at: datetime
+    updated_at: datetime

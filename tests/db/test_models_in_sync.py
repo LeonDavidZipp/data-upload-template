@@ -1,7 +1,12 @@
-import dataframely as dy
+from typing import Any, get_args
 
+import dataframely as dy
+import pytest
+
+from data_upload_template import db
 from data_upload_template.db import (
     BaseMixin,
+    BaseRead,
     BaseSchema,
     BaseTable,
     File,
@@ -27,6 +32,38 @@ def test_models_in_sync():
 
     for schema, table in _MODELS:
         _check_model_in_sync_with_table_or_mixin(schema, table)
+
+
+_TABLES = sorted(
+    (mapper.class_ for mapper in BaseTable.registry.mappers),
+    key=lambda table: table.__name__,
+)
+
+
+def test_every_table_has_a_read_model():
+    read_models = {model.__name__ for model in _all_subclasses(BaseRead)}
+
+    assert read_models == {f"{table.__name__}Read" for table in _TABLES}
+
+
+@pytest.mark.parametrize("table", _TABLES, ids=lambda table: table.__name__)
+def test_read_model_has_the_columns_of_its_table(table: type[BaseTable]):
+    read_model: type[BaseRead] = getattr(db, f"{table.__name__}Read")
+
+    fields = {
+        name: _type_and_nullable(field.annotation)
+        for name, field in read_model.model_fields.items()
+    }
+    assert fields == {
+        column.name: (column.type.python_type, column.nullable)
+        for column in table.__table__.columns
+    }
+
+
+def _type_and_nullable(annotation: Any) -> tuple[Any, bool]:
+    """Splits ``str | None`` into ``(str, True)``, and ``str`` into ``(str, False)``."""
+    types = get_args(annotation) or (annotation,)
+    return types[0], type(None) in types
 
 
 type TableOrMixin = type[BaseTable] | type[BaseMixin]

@@ -231,6 +231,34 @@ class FileTooLargeError(AppError):
         super().__init__(f"file is {size_bytes} bytes; the limit is {max_bytes} bytes")
 
 
+class UnsupportedUploadError(AppError):
+    """Raised when a file's extension is not accepted, or contradicts its type.
+
+    Attributes:
+        filename: The file's name.
+        content_type: The content type the client sent, if any.
+    """
+
+    status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+
+    def __init__(self, filename: str, content_type: str | None) -> None:
+        """Initializes the error.
+
+        Args:
+            filename: The file's name.
+            content_type: The content type the client sent, if any.
+        """
+        self.filename = filename
+        self.content_type = content_type
+        super().__init__(f"unsupported file: {filename} with type {content_type}")
+
+
+class FileContentMismatchError(AppError):
+    """Raised when an uploaded file is not what the client said it is."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
 class InvalidUploadKeyError(AppError):
     """Raised when a file is registered under a key not issued for its project.
 
