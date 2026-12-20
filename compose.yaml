@@ -13,17 +13,33 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
-      DATABASE_DSN: postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres:5432/${POSTGRES_DB:-backend}
+      HOST: 0.0.0.0
+      DATABASE_DSN: postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres-app:5432/${POSTGRES_DB:-backend}
       S3_BUCKET: ${S3_BUCKET:-data-uploads}
       S3_ENDPOINT_URL: http://rustfs:9000
+      # Upload and download links are opened by browsers, so they need the
+      # host's address of RustFS, not the one on the compose network.
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${RUSTFS_S3_PORT:-9000}
+      # Largest data file accepted for upload, in bytes (50 MiB).
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-52428800}
+      # Browser origins allowed to call the API, as a JSON list, for example
+      # '["http://localhost:5173"]'. None by default.
+      CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
       AWS_DEFAULT_REGION: us-east-1
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/data-uploads/protocol/openid-connect/certs}
+      EXPECTED_ISSUER: ${EXPECTED_ISSUER:-http://localhost:${KEYCLOAK_PORT:-8080}/realms/data-uploads}
+      EXPECTED_AUDIENCE: ${EXPECTED_AUDIENCE:-data-uploads-api}
+      ALGORITHM: ${ALGORITHM:-RS256}
     depends_on:
-      postgres:
+      postgres-app:
         condition: service_healthy
       create-bucket:
         condition: service_completed_successfully
+      # Tokens are checked against Keycloak's signing keys.
+      keycloak:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=3)"]
       interval: 10s
@@ -32,7 +48,7 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  postgres:
+  postgres-app:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-backend}
@@ -41,7 +57,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-app-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -75,7 +91,6 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # RustFS runs as uid 10001; new named volumes belong to root.
   rustfs-permissions:
     image: alpine:3.22
     command: chown -R 10001:10001 /data /logs
@@ -100,7 +115,68 @@ services:
       rustfs:
         condition: service_healthy
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
+    # Dev mode: plain HTTP, no hostname setup. Production needs `start` with TLS.
+    # Imports the realm in keycloak/ on first start; an existing realm is kept.
+    command: ["start-dev", "--import-realm"]
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KEYCLOAK_ADMIN_USER:-admin}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD:-admin}"
+      KC_DB: postgres
+      KC_DB_URL: "jdbc:postgresql://postgres-keycloak:5432/${KEYCLOAK_POSTGRES_DB:-keycloak_db}"
+      KC_DB_USERNAME: "${KEYCLOAK_POSTGRES_USER:-keycloak_pg_user}"
+      KC_DB_PASSWORD: "${KEYCLOAK_POSTGRES_PASSWORD:-supersecret}"
+      KC_HEALTH_ENABLED: "true"
+      # Tokens always name the public address as issuer, also when the API talks
+      # to Keycloak internally via http://keycloak:8080.
+      KC_HOSTNAME: "${KC_HOSTNAME:-http://localhost:${KEYCLOAK_PORT:-8080}}"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8080}:8080"
+    depends_on:
+      postgres-keycloak:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl or wget, so ask the management port (9000, inside
+      # the container only) for /health/ready with bash's /dev/tcp.
+      test:
+        [
+          "CMD-SHELL",
+          "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: "unless-stopped"
+
+  postgres-keycloak:
+    image: postgres:18@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6
+    environment:
+      POSTGRES_USER: ${KEYCLOAK_POSTGRES_USER:-keycloak_pg_user}
+      POSTGRES_PASSWORD: ${KEYCLOAK_POSTGRES_PASSWORD:-supersecret}
+      POSTGRES_DB: ${KEYCLOAK_POSTGRES_DB:-keycloak_db}
+    expose:
+      - "5432"
+    volumes:
+      - postgres-keycloak-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: "unless-stopped"
+
 volumes:
-  postgres-data:
+  postgres-app-data:
+  postgres-keycloak-data:
   rustfs-data:
   rustfs-logs:
