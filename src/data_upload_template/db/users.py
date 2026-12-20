@@ -66,17 +66,17 @@ class UsersDB(BaseDB):
         with self._sessions.begin() as session:
             return session.scalars(statement).one()
 
-    def get(self, user_id: uuid.UUID) -> User | None:
+    def get(self, id: uuid.UUID) -> User | None:
         """Returns one user.
 
         Args:
-            user_id: The user's id.
+            id: The user's id.
 
         Returns:
             The user, or ``None`` if it does not exist.
         """
         with self._sessions() as session:
-            return session.get(User, user_id)
+            return session.get(User, id)
 
     def get_by_email(self, email: str) -> User | None:
         """Returns the user with an email address, compared case-insensitively.

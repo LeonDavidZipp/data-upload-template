@@ -10,7 +10,7 @@ Example:
     from sqlalchemy import create_engine
 
     engine = create_engine("postgresql+psycopg://user:pass@host/backend")
-    project = ProjectsDB(engine).create_project(organization_id, "Hall A")
+    project = ProjectsDB(engine).create(organization_id, "Hall A")
     ```
 """
 

@@ -47,7 +47,7 @@ class OrganizationsDB(BaseDB):
 
     def update(
         self,
-        organization_id: uuid.UUID,
+        id: uuid.UUID,
         *,
         name: str | None = None,
         description: str | None = None,
@@ -56,7 +56,7 @@ class OrganizationsDB(BaseDB):
         unchanged.
 
         Args:
-            organization_id: The organization's id.
+            id: The organization's id.
             name: The new name.
             description: The new description.
 
@@ -64,19 +64,19 @@ class OrganizationsDB(BaseDB):
             The updated organization, or ``None`` if it does not exist.
         """
         values = given(name=name, description=description)
-        return self._update(Organization, [Organization.id == organization_id], values)
+        return self._update(Organization, [Organization.id == id], values)
 
-    def get(self, organization_id: uuid.UUID) -> Organization | None:
+    def get(self, id: uuid.UUID) -> Organization | None:
         """Returns one organization.
 
         Args:
-            organization_id: The organization's id.
+            id: The organization's id.
 
         Returns:
             The organization, or ``None`` if it does not exist.
         """
         with self._sessions() as session:
-            return session.get(Organization, organization_id)
+            return session.get(Organization, id)
 
     def list(self, *, limit: int | None = 50, offset: int = 0) -> Page[Organization]:
         """Lists organizations, newest first.
@@ -95,16 +95,16 @@ class OrganizationsDB(BaseDB):
         with self._sessions() as session:
             return self._page(session, query, limit=limit, offset=offset)
 
-    def delete(self, organization_id: uuid.UUID) -> bool:
+    def delete(self, id: uuid.UUID) -> bool:
         """Deletes an organization with its memberships, projects and file
         records.
 
         The files themselves stay in S3; delete them there separately.
 
         Args:
-            organization_id: The organization's id.
+            id: The organization's id.
 
         Returns:
             Whether the organization existed.
         """
-        return self._delete(Organization, [Organization.id == organization_id])
+        return self._delete(Organization, [Organization.id == id])
