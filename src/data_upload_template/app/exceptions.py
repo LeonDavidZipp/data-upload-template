@@ -133,6 +133,25 @@ class UserNotFoundError(AppError):
         super().__init__(f"no user with email {email}; they must sign in once first")
 
 
+class EmailTakenError(AppError):
+    """Raised when a sign-in brings an email address another user already has.
+
+    Attributes:
+        email: The address that is taken.
+    """
+
+    status_code = status.HTTP_409_CONFLICT
+
+    def __init__(self, email: str) -> None:
+        """Initializes the error.
+
+        Args:
+            email: The address that is taken.
+        """
+        self.email = email
+        super().__init__(f"email {email} already belongs to another user")
+
+
 class MemberNotFoundError(AppError):
     """Raised when a user is not a member of the requested organization.
 

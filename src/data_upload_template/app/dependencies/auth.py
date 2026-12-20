@@ -17,10 +17,11 @@ import structlog
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import PyJWTError
+from sqlalchemy.exc import IntegrityError
 
 from ...config import get_settings
 from ...db import CurrentUser, OrganizationRole, OrganizationUsersDB, User
-from ..exceptions import AccessDeniedError
+from ..exceptions import AccessDeniedError, EmailTakenError
 from .db import OrganizationUsersDBDep, UsersDBDep
 
 logger = structlog.stdlib.get_logger(__name__)
@@ -104,8 +105,15 @@ def get_user(current: CurrentUserDep, users_db: UsersDBDep) -> User:
 
     The profile is refreshed from the token on every request; FastAPI runs this
     once per request however many dependencies need it.
+
+    Raises:
+        EmailTakenError: If another user already has the token's email address.
     """
-    return users_db.upsert(current)
+    try:
+        return users_db.upsert(current)
+    except IntegrityError as exc:
+        logger.warning("email already taken", sub=current.id)
+        raise EmailTakenError(current.email) from exc
 
 
 UserDep = Annotated[User, Depends(get_user)]
