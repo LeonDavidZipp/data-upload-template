@@ -108,9 +108,6 @@ def complete_upload(
     return file
 
 
-class UploadFileRequest(BaseModel): ...
-
-
 class GetDownloadUrlResponse(BaseModel):
     url: str
 
@@ -127,7 +124,7 @@ def get_download_url(
     Anyone holding the link can use it until it expires.
     """
     file = files_db.get(file_id)
-    if file is None:  # Deleted since the access check.
+    if file is None:
         raise FileNotFoundError(file_id)
     url = signer.presign_download_url(file.key)
     return GetDownloadUrlResponse(url=url)
