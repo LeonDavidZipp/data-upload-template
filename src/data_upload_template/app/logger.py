@@ -27,10 +27,13 @@ def configure_logging(level: int | str = logging.INFO, json_logs: bool = True) -
     carry the same fields (timestamp, level, logger name, the request's bound
     context) as the application's. Uvicorn's own handlers are removed so its
     records are not printed twice, and its access log is turned off, since
-    :func:`add_request_logging` logs every request instead.
+    :func:`add_request_logging` logs every request instead. Uvicorn's
+    "Exception in ASGI application" record is dropped too: the application's
+    exception handler already logs that traceback.
 
-    Call it once at startup, before anything logs. Calling it again replaces
-    the root logger's handlers.
+    Call it once at startup, before anything logs, and start uvicorn with
+    ``log_config=None`` so it keeps this setup. Calling it again replaces the
+    root logger's handlers.
 
     Args:
         level: The lowest level to emit, as a number or a name such as
@@ -82,7 +85,25 @@ def configure_logging(level: int | str = logging.INFO, json_logs: bool = True) -
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.propagate = True
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    uvicorn_error.filters = [
+        f for f in uvicorn_error.filters if f is not _drop_asgi_exception
+    ]
+    uvicorn_error.addFilter(_drop_asgi_exception)
     logging.getLogger("uvicorn.access").disabled = True
+
+
+def _drop_asgi_exception(record: logging.LogRecord) -> bool:
+    """Drops uvicorn's record of an exception that escaped the application.
+
+    Starlette re-raises an unhandled exception after the application's handler
+    has logged it and sent the 500 response, so uvicorn would log the same
+    traceback a second time.
+
+    Returns:
+        Whether to keep the record.
+    """
+    return not str(record.msg).startswith("Exception in ASGI application")
 
 
 def current_request_id() -> str | None:
