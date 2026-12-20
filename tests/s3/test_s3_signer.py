@@ -2,6 +2,7 @@ import base64
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -71,6 +72,18 @@ def with_examples(
 shared_bucket = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 
 
+def sign_upload(
+    s3_signer: S3Signer, key: str = "a.csv", data: bytes = b"x", **options: Any
+) -> PresignedUpload:
+    """Creates a form for uploading exactly ``data``."""
+    return s3_signer.presign_upload_url(
+        key,
+        size_bytes=len(data),
+        content_hash=sha256(data).hexdigest(),
+        **options,
+    )
+
+
 def post(form: PresignedUpload, data: bytes) -> requests.Response:
     """Uploads data with a form, as a browser would."""
     return requests.post(form.url, data=form.fields, files={"file": ("f", data)})
@@ -80,7 +93,7 @@ def post(form: PresignedUpload, data: bytes) -> requests.Response:
 
 
 def test_upload_form_targets_the_bucket_and_key(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("uploads/a.csv")
+    form = sign_upload(s3_signer, "uploads/a.csv")
 
     assert BUCKET in form.url
     assert form.fields["key"] == "uploads/a.csv"
@@ -89,50 +102,58 @@ def test_upload_form_targets_the_bucket_and_key(s3_signer: S3Signer) -> None:
 
 
 def test_upload_form_uses_signature_v4(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("a.csv")
+    form = sign_upload(s3_signer)
     assert form.fields["x-amz-algorithm"] == "AWS4-HMAC-SHA256"
     assert "AWSAccessKeyId" not in form.fields
 
 
-def test_upload_form_without_limits(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("a.csv")
+def test_upload_form_without_content_type(s3_signer: S3Signer) -> None:
+    form = sign_upload(s3_signer)
     conditions = policy(form)["conditions"]
 
     assert "Content-Type" not in form.fields
     assert not any("Content-Type" in c for c in conditions if isinstance(c, dict))
-    assert not any(isinstance(c, list) for c in conditions)
 
 
 def test_upload_form_limits_content_type(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("a.csv", content_type="text/csv")
+    form = sign_upload(s3_signer, content_type="text/csv")
     assert form.fields["Content-Type"] == "text/csv"
     assert {"Content-Type": "text/csv"} in policy(form)["conditions"]
 
 
-def test_upload_form_limits_size(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("a.csv", max_size_bytes=1024)
-    assert ["content-length-range", 0, 1024] in policy(form)["conditions"]
-
-
 def test_upload_form_requires_exact_size(s3_signer: S3Signer) -> None:
-    form = s3_signer.presign_upload_url("a.csv", size_bytes=3, max_size_bytes=1024)
+    form = sign_upload(s3_signer, data=b"abc")
     assert ["content-length-range", 3, 3] in policy(form)["conditions"]
+
+
+def test_upload_form_requires_content_hash(s3_signer: S3Signer) -> None:
+    data = b"abc"
+
+    form = sign_upload(s3_signer, data=data)
+
+    digest = base64.b64encode(sha256(data).digest()).decode()
+    checksum = {"x-amz-checksum-sha256": digest}
+    algorithm = {"x-amz-checksum-algorithm": "SHA256"}
+    assert form.fields.items() >= (checksum | algorithm).items()
+    assert checksum in policy(form)["conditions"]
+    assert algorithm in policy(form)["conditions"]
 
 
 @pytest.mark.parametrize("seconds", [60, 3600])
 def test_upload_form_expires(s3_signer: S3Signer, seconds: int) -> None:
-    form = s3_signer.presign_upload_url("a.csv", expiration_seconds=seconds)
+    form = sign_upload(s3_signer, expiration_seconds=seconds)
     expiration = datetime.fromisoformat(policy(form)["expiration"])
     expected = datetime.now(UTC) + timedelta(seconds=seconds)
     assert abs(expiration - expected) < timedelta(seconds=5)
 
 
 def test_upload_form_uploads(s3_signer: S3Signer, s3_client: S3Client) -> None:
-    form = s3_signer.presign_upload_url("a.csv", content_type="text/csv")
+    data = b"x,y\n1,2\n"
+    form = sign_upload(s3_signer, data=data, content_type="text/csv")
 
-    assert post(form, b"x,y\n1,2\n").status_code == 204
+    assert post(form, data).status_code == 204
     stored = s3_client.get_object(Bucket=BUCKET, Key="a.csv")
-    assert stored["Body"].read() == b"x,y\n1,2\n"
+    assert stored["Body"].read() == data
     assert stored["ContentType"] == "text/csv"
 
 
@@ -142,7 +163,7 @@ def test_upload_form_uploads(s3_signer: S3Signer, s3_client: S3Client) -> None:
 def test_any_key_uploads(
     s3_signer: S3Signer, s3_client: S3Client, key: str, data: bytes
 ) -> None:
-    form = s3_signer.presign_upload_url(key)
+    form = sign_upload(s3_signer, key, data)
     assert form.fields["key"] == key
     assert {"key": key} in policy(form)["conditions"]
 
@@ -153,16 +174,22 @@ def test_any_key_uploads(
 @shared_bucket
 @given(
     content_type=st.from_regex(r"[a-z]+/[a-z0-9.+-]+", fullmatch=True),
-    max_size_bytes=st.integers(0, 5 * 1024**3),
+    size_bytes=st.integers(0, 5 * 1024**3),
+    content_hash=st.binary(min_size=32, max_size=32).map(bytes.hex),
     seconds=st.integers(1, 7 * 24 * 3600),
 )
 def test_any_limits_are_signed_unchanged(
-    s3_signer: S3Signer, content_type: str, max_size_bytes: int, seconds: int
+    s3_signer: S3Signer,
+    content_type: str,
+    size_bytes: int,
+    content_hash: str,
+    seconds: int,
 ) -> None:
     form = s3_signer.presign_upload_url(
         "a.csv",
         content_type=content_type,
-        max_size_bytes=max_size_bytes,
+        size_bytes=size_bytes,
+        content_hash=content_hash,
         expiration_seconds=seconds,
     )
     signed = policy(form)
@@ -171,7 +198,9 @@ def test_any_limits_are_signed_unchanged(
 
     assert form.fields["Content-Type"] == content_type
     assert {"Content-Type": content_type} in signed["conditions"]
-    assert ["content-length-range", 0, max_size_bytes] in signed["conditions"]
+    assert ["content-length-range", size_bytes, size_bytes] in signed["conditions"]
+    checksum = base64.b64encode(bytes.fromhex(content_hash)).decode()
+    assert {"x-amz-checksum-sha256": checksum} in signed["conditions"]
     assert abs(expiration - expected) < timedelta(seconds=5)
 
 

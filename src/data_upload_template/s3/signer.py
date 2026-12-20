@@ -14,6 +14,7 @@ Example:
 
 from __future__ import annotations
 
+from base64 import b64encode
 from typing import TYPE_CHECKING
 
 import structlog
@@ -78,38 +79,39 @@ class S3Signer:
         self,
         key: str,
         *,
+        size_bytes: int,
+        content_hash: str,
         content_type: str | None = None,
-        size_bytes: int | None = None,
-        max_size_bytes: int | None = None,
         expiration_seconds: int = 3600,
     ) -> PresignedUpload:
         """Creates a form that lets a browser upload one object directly to S3.
 
-        S3 rejects uploads that break the limits set here, so the client cannot
-        upload something else or something larger.
+        The form is signed for one exact file. S3 rejects uploads of another size
+        or type, but not every S3-compatible service compares the hash with the
+        content (RustFS 1.0.5 does not), so check the uploaded object too.
 
         Args:
             key: The object key the upload is stored under.
+            size_bytes: The exact size the upload must have, in bytes.
+            content_hash: The SHA-256 the upload's content must have, as 64 hex
+                characters.
             content_type: The only ``Content-Type`` the upload may have. If
                 omitted, any type is accepted.
-            size_bytes: The exact size the upload must have, in bytes. Takes
-                precedence over ``max_size_bytes``.
-            max_size_bytes: The largest upload accepted, in bytes. If both sizes
-                are omitted, only S3's own limit of 5 GB applies.
             expiration_seconds: How long the form can be used.
 
         Returns:
             Where to post the upload and the form fields to send with it.
         """
-        fields: dict[str, str] = {}
-        conditions: list[dict[str, str] | list[str | int]] = []
+        fields = {
+            "x-amz-checksum-algorithm": "SHA256",
+            "x-amz-checksum-sha256": b64encode(bytes.fromhex(content_hash)).decode(),
+        }
         if content_type is not None:
             fields["Content-Type"] = content_type
-            conditions.append({"Content-Type": content_type})
-        if size_bytes is not None:
-            conditions.append(["content-length-range", size_bytes, size_bytes])
-        elif max_size_bytes is not None:
-            conditions.append(["content-length-range", 0, max_size_bytes])
+        conditions: list[dict[str, str] | list[str | int]] = [
+            ["content-length-range", size_bytes, size_bytes],
+            *({name: value} for name, value in fields.items()),
+        ]
         post = self._client.generate_presigned_post(
             self._bucket,
             key,
@@ -123,7 +125,7 @@ class S3Signer:
             key=key,
             content_type=content_type,
             size_bytes=size_bytes,
-            max_size_bytes=max_size_bytes,
+            content_hash=content_hash,
             expiration_seconds=expiration_seconds,
         )
         return PresignedUpload(url=post["url"], fields=post["fields"])
