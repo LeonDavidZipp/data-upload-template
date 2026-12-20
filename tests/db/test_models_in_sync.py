@@ -15,12 +15,18 @@ from data_upload_template.db import (
 )
 
 
-def test_all_in_sync():
-    try:
-        _check_all_in_sync()
-        assert True
-    except TypeError as err:
-        assert False, str(err)
+def test_models_in_sync():
+    """Assert that every pair is in sync and no table, mixin or schema is missing.
+
+    Every table, mixin and schema must be in _MODELS or _WITHOUT_COUNTERPART, so that a
+    new one cannot be forgotten.
+    """
+    _check_all_tables_present()
+    _check_all_mixins_present()
+    _check_all_schemas_present()
+
+    for schema, table in _MODELS:
+        _check_model_in_sync_with_table_or_mixin(schema, table)
 
 
 type TableOrMixin = type[BaseTable] | type[BaseMixin]
@@ -53,8 +59,10 @@ def _user_defined_columns(table: TableOrMixin) -> set[str]:
     return set(table.__table__.columns.keys()) - generated
 
 
-def _check_in_sync(schema: type[dy.Schema], table: TableOrMixin) -> None:
-    """Raise if a schema and a table or mixin do not define the same columns.
+def _check_model_in_sync_with_table_or_mixin(
+    schema: type[dy.Schema], table: TableOrMixin
+) -> None:
+    """Assert that a schema and a table or mixin define the same columns.
 
     A mixin is compared on its own columns. For a table, columns it inherits from a
     mixin (id, created_at, updated_at) are filled in by the database, so the
@@ -78,11 +86,10 @@ def _check_in_sync(schema: type[dy.Schema], table: TableOrMixin) -> None:
         if issubclass(table, BaseTable):
             problem += ", or if a mixin adds them, make it inherit from BaseMixin"
         problems.append(problem)
-    if problems:
-        raise TypeError(
-            f"{schema.__name__} and {table.__name__} are out of sync:\n"
-            + "\n".join(f"- {problem}" for problem in problems)
-        )
+    assert not problems, (
+        f"{schema.__name__} and {table.__name__} are out of sync:\n"
+        + "\n".join(f"- {problem}" for problem in problems)
+    )
 
 
 _MODELS: list[tuple[type[dy.Schema], TableOrMixin]] = [
@@ -104,37 +111,20 @@ _WITHOUT_COUNTERPART: set[TableOrMixin | type[dy.Schema]] = {
 def _check_all_schemas_present() -> None:
     missing_schemas = _all_subclasses(BaseSchema) - {schema for schema, _ in _MODELS}
     missing_schemas -= _WITHOUT_COUNTERPART
-    if missing_schemas:
-        names = sorted(schema.__name__ for schema in missing_schemas)
-        raise TypeError(f"Schemas in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
+    names = sorted(schema.__name__ for schema in missing_schemas)
+    assert not names, f"Schemas in neither _MODELS nor _WITHOUT_COUNTERPART: {names}"
 
 
 def _check_all_tables_present() -> None:
     all_tables = {mapper.class_ for mapper in BaseTable.registry.mappers}
     missing_tables = all_tables - {table for _, table in _MODELS}
     missing_tables -= _WITHOUT_COUNTERPART
-    if missing_tables:
-        names = sorted(table.__name__ for table in missing_tables)
-        raise TypeError(f"Tables in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
+    names = sorted(table.__name__ for table in missing_tables)
+    assert not names, f"Tables in neither _MODELS nor _WITHOUT_COUNTERPART: {names}"
 
 
 def _check_all_mixins_present() -> None:
     missing_mixins = _all_mixins() - {mixin for _, mixin in _MODELS}
     missing_mixins -= _WITHOUT_COUNTERPART
-    if missing_mixins:
-        names = sorted(mixin.__name__ for mixin in missing_mixins)
-        raise TypeError(f"Mixins in neither _MODELS nor _WITHOUT_COUNTERPART: {names}")
-
-
-def _check_all_in_sync() -> None:
-    """Raise if a pair is out of sync, or a table, mixin or schema is missing.
-
-    Every table, mixin and schema must be in _MODELS or _WITHOUT_COUNTERPART, so that a
-    new one cannot be forgotten.
-    """
-    _check_all_tables_present()
-    _check_all_mixins_present()
-    _check_all_schemas_present()
-
-    for schema, table in _MODELS:
-        _check_in_sync(schema, table)
+    names = sorted(mixin.__name__ for mixin in missing_mixins)
+    assert not names, f"Mixins in neither _MODELS nor _WITHOUT_COUNTERPART: {names}"
