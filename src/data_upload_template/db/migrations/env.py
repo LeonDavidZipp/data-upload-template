@@ -6,7 +6,7 @@ Two ways in:
   connection in ``config.attributes["connection"]``; migrations run on it, in
   the caller's transaction.
 - From the ``alembic`` command line, migrations connect to the database in the
-  application settings (``DATABASE_DSN``).
+  ``DATABASE_DSN`` setting, without needing the rest of the application settings.
 
 Logging is left to the application, so this file does not configure it.
 """
@@ -26,10 +26,10 @@ def run_migrations_offline() -> None:
     Writes the migration SQL to stdout instead of running it
     (``alembic upgrade --sql``).
     """
-    from data_upload_template.config import get_settings
+    from data_upload_template.config import get_database_settings
 
     context.configure(
-        url=get_settings().database_url,
+        url=get_database_settings().database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -46,9 +46,10 @@ def run_migrations_online() -> None:
         _run_migrations(connection)
         return
 
-    from data_upload_template.config import get_settings
+    from data_upload_template.config import get_database_settings
 
-    engine = create_engine(get_settings().database_url, poolclass=pool.NullPool)
+    url = get_database_settings().database_url
+    engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as connection:
         _run_migrations(connection)
 

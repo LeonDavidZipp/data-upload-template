@@ -4,5 +4,9 @@
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache
-.env
 **/.hypothesis
+
+# sensitive files
+.env
+.env.*
+!.env.example
