@@ -188,6 +188,8 @@ class File(UuidMixin, TimestampMixin, BaseTable):
         key: The object's key within the bucket; unique.
         filename: The file's original name, as uploaded.
         content_type: The file's media type, for example ``"image/jpeg"``.
+        content_hash: The SHA-256 of the object's content, as 64 lowercase hex
+            characters. Not unique: the same content may be uploaded repeatedly.
         size_bytes: The object's size in bytes.
         project: The project this file belongs to.
     """
@@ -200,6 +202,7 @@ class File(UuidMixin, TimestampMixin, BaseTable):
     key: Mapped[str] = mapped_column(String(1024), unique=True)
     filename: Mapped[str | None] = mapped_column(String(255))
     content_type: Mapped[str | None] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(String(64))
     size_bytes: Mapped[int]
 
     project: Mapped[Project] = relationship(back_populates="files")

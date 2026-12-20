@@ -15,7 +15,13 @@ from data_upload_template.db import (
     UsersDB,
 )
 from tests._db import database_time
-from tests.db._helpers import PAGES, create_project, create_user
+from tests.db._helpers import (
+    CONTENT_HASH,
+    PAGES,
+    SIZE_BYTES,
+    create_project,
+    create_user,
+)
 
 READ = OrganizationRole.READ
 WRITE = OrganizationRole.WRITE
@@ -621,7 +627,9 @@ def test_file_access(
     fresh_database: sa.Engine,
 ):
     project_id = create_project(fresh_database, organization)
-    file = files_db.create(project_id, key="data.csv", size_bytes=1)
+    file = files_db.create(
+        project_id, key="data.csv", size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+    )
     _add(organization_users_db, user, organization, WRITE)
     _add(organization_users_db, other_user, other_organization, ADMIN)
 
@@ -640,9 +648,10 @@ def test_access_to_nonexistent_project_or_file_is_denied(
     user: User,
     fresh_database: sa.Engine,
 ):
-    # The user has access to a project and a file, just not to the ones asked for.
     project_id = create_project(fresh_database, organization)
-    files_db.create(project_id, key="data.csv", size_bytes=1)
+    files_db.create(
+        project_id, key="data.csv", size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+    )
     _add(organization_users_db, user, organization, ADMIN)
 
     db = organization_users_db

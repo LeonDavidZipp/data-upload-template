@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from data_upload_template.db import File, FilesDB, Organization, OrganizationsDB
 from tests._db import database_time
-from tests.db._helpers import PAGES, create_project
+from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES, create_project
 
 _KEY = "data.csv"
 
@@ -30,7 +30,12 @@ def second_project_id(
 def _create_files(files_db: FilesDB, project_id: uuid.UUID, n: int) -> list[File]:
     """Creates ``n`` files one after the other, so the last is the newest."""
     return [
-        files_db.create(project_id, key=f"{uuid.uuid4()}.csv", size_bytes=1)
+        files_db.create(
+            project_id,
+            key=f"{uuid.uuid4()}.csv",
+            size_bytes=SIZE_BYTES,
+            content_hash=CONTENT_HASH,
+        )
         for _ in range(n)
     ]
 
@@ -46,7 +51,6 @@ def test_create_stores_file(
     files_db: FilesDB, project_id: uuid.UUID, fresh_database: sa.Engine
 ):
     key = "folder/data.csv"
-    size_bytes = 123
     filename = "data.csv"
     content_type = "text/csv"
 
@@ -54,7 +58,8 @@ def test_create_stores_file(
     created = files_db.create(
         project_id,
         key=key,
-        size_bytes=size_bytes,
+        size_bytes=SIZE_BYTES,
+        content_hash=CONTENT_HASH,
         filename=filename,
         content_type=content_type,
     )
@@ -64,7 +69,8 @@ def test_create_stores_file(
     assert stored is not None
     assert stored.project_id == project_id
     assert stored.key == key
-    assert stored.size_bytes == size_bytes
+    assert stored.size_bytes == SIZE_BYTES
+    assert stored.content_hash == CONTENT_HASH
     assert stored.filename == filename
     assert stored.content_type == content_type
     assert before <= stored.created_at <= after
@@ -72,7 +78,9 @@ def test_create_stores_file(
 
 
 def test_create_without_optional_fields(files_db: FilesDB, project_id: uuid.UUID):
-    created = files_db.create(project_id, key=_KEY, size_bytes=1)
+    created = files_db.create(
+        project_id, key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+    )
 
     stored = files_db.get(created.id)
     assert stored is not None
@@ -82,34 +90,49 @@ def test_create_without_optional_fields(files_db: FilesDB, project_id: uuid.UUID
 
 @pytest.mark.parametrize(
     ("field", "max_length"),
-    [("key", 1024), ("filename", 255), ("content_type", 255)],
+    [("key", 1024), ("filename", 255), ("content_type", 255), ("content_hash", 64)],
 )
 def test_create_limits_text_length(
     files_db: FilesDB, project_id: uuid.UUID, field: str, max_length: int
 ):
-    values = {"key": _KEY}
+    values = {"key": _KEY, "content_hash": CONTENT_HASH}
 
-    files_db.create(project_id, **values | {field: "x" * max_length}, size_bytes=1)
+    files_db.create(
+        project_id, **values | {field: "x" * max_length}, size_bytes=SIZE_BYTES
+    )
     with pytest.raises(DataError):
         files_db.create(
-            project_id, **values | {field: "x" * (max_length + 1)}, size_bytes=1
+            project_id,
+            **values | {field: "x" * (max_length + 1)},
+            size_bytes=SIZE_BYTES,
         )
 
 
 def test_create_in_nonexistent_project_raises(files_db: FilesDB):
     with pytest.raises(IntegrityError):
-        files_db.create(uuid.uuid4(), key=_KEY, size_bytes=1)
+        files_db.create(
+            uuid.uuid4(), key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+        )
 
 
 def test_create_with_taken_key_raises(
     files_db: FilesDB, project_id: uuid.UUID, second_project_id: uuid.UUID
 ):
-    files_db.create(project_id, key=_KEY, size_bytes=1)
+    files_db.create(
+        project_id, key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+    )
 
     with pytest.raises(IntegrityError):
-        files_db.create(project_id, key=_KEY, size_bytes=1)
+        files_db.create(
+            project_id, key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+        )
     with pytest.raises(IntegrityError):
-        files_db.create(second_project_id, key=_KEY, size_bytes=1)
+        files_db.create(
+            second_project_id,
+            key=_KEY,
+            size_bytes=SIZE_BYTES,
+            content_hash=CONTENT_HASH,
+        )
 
 
 # --- create_many ----------------------------------------------------------------------
@@ -117,7 +140,9 @@ def test_create_with_taken_key_raises(
 
 def test_create_many_returns_files_in_order(files_db: FilesDB, project_id: uuid.UUID):
     keys = ["b.csv", "a.csv", "c.csv"]
-    files = [File(key=key, size_bytes=1) for key in keys]
+    files = [
+        File(key=key, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH) for key in keys
+    ]
 
     created = files_db.create_many(project_id, files)
 
@@ -133,9 +158,11 @@ def test_create_many_without_files(files_db: FilesDB, project_id: uuid.UUID):
 def test_create_many_creates_nothing_if_one_file_is_taken(
     files_db: FilesDB, project_id: uuid.UUID
 ):
-    existing = files_db.create(project_id, key=_KEY, size_bytes=1)
-    new = File(key="new.csv", size_bytes=1)
-    taken = File(key=_KEY, size_bytes=1)
+    existing = files_db.create(
+        project_id, key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
+    )
+    new = File(key="new.csv", size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH)
+    taken = File(key=_KEY, size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH)
 
     with pytest.raises(IntegrityError):
         files_db.create_many(project_id, [new, taken])

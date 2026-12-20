@@ -1,12 +1,17 @@
 """Helpers shared by the tests of the database interactors."""
 
 import uuid
+from hashlib import sha256
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from data_upload_template.db import CurrentUser, Organization, Project, User, UsersDB
+
+CONTENT = b"name,size\nAda,1\n"
+SIZE_BYTES = len(CONTENT)
+CONTENT_HASH = sha256(CONTENT).hexdigest()
 
 PAGES = pytest.mark.parametrize(
     ("limit", "offset", "expected"),

@@ -19,7 +19,13 @@ from data_upload_template.db import (
     UsersDB,
 )
 from tests._db import database_time
-from tests.db._helpers import PAGES, create_project, create_user
+from tests.db._helpers import (
+    CONTENT_HASH,
+    PAGES,
+    SIZE_BYTES,
+    create_project,
+    create_user,
+)
 
 # --- create ---------------------------------------------------------------------------
 
@@ -290,7 +296,12 @@ def test_delete_removes_everything_in_the_organization(
     other = organizations_db.create("Other", admin_id=user.id)
     for organization in (target, other):
         project_id = create_project(fresh_database, organization)
-        files_db.create(project_id, key=str(organization.id), size_bytes=1)
+        files_db.create(
+            project_id,
+            key=str(organization.id),
+            size_bytes=SIZE_BYTES,
+            content_hash=CONTENT_HASH,
+        )
 
     organizations_db.delete(target.id)
 

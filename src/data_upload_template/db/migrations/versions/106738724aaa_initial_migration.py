@@ -1,8 +1,8 @@
 """initial migration
 
-Revision ID: 52e736ff5726
+Revision ID: 106738724aaa
 Revises:
-Create Date: 2026-12-20 18:10:36.266741
+Create Date: 2026-12-20 19:34:59.010809
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "52e736ff5726"
+revision: str = "106738724aaa"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -155,6 +155,7 @@ def upgrade() -> None:
         sa.Column("key", sa.String(length=1024), nullable=False),
         sa.Column("filename", sa.String(length=255), nullable=True),
         sa.Column("content_type", sa.String(length=255), nullable=True),
+        sa.Column("content_hash", sa.String(length=64), nullable=False),
         sa.Column("size_bytes", sa.Integer(), nullable=False),
         sa.Column(
             "id", sa.UUID(), server_default=sa.text("gen_random_uuid()"), nullable=False

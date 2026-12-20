@@ -19,6 +19,7 @@ class FilesDB(BaseDB):
         *,
         key: str,
         size_bytes: int,
+        content_hash: str,
         filename: str | None = None,
         content_type: str | None = None,
     ) -> File:
@@ -28,6 +29,8 @@ class FilesDB(BaseDB):
             project_id: The project the file belongs to.
             key: The object's key within the bucket.
             size_bytes: The object's size in bytes.
+            content_hash: The SHA-256 of the object's content, as 64 lowercase hex
+                characters.
             filename: The file's original name, as uploaded.
             content_type: The file's media type, for example ``"text/csv"``.
 
@@ -41,6 +44,7 @@ class FilesDB(BaseDB):
         stored = File(
             key=key,
             size_bytes=size_bytes,
+            content_hash=content_hash,
             filename=filename,
             content_type=content_type,
         )
