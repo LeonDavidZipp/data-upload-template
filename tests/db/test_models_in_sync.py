@@ -1,10 +1,10 @@
 import dataframely as dy
 
-from data_upload_template.db.models import (
+from data_upload_template.db import (
     BaseMixin,
     BaseSchema,
     BaseTable,
-    FileEntry,
+    File,
     TimestampMixin,
     TimestampSchema,
     UuidMixin,
@@ -87,7 +87,7 @@ _MODELS: list[tuple[type[dy.Schema], TableOrMixin]] = [
 
 # Tables, mixins and schemas that have no counterpart on purpose.
 _WITHOUT_COUNTERPART: set[TableOrMixin | type[dy.Schema]] = {
-    FileEntry,  # Written by the app itself, never uploaded as rows.
+    File,  # Written by the app itself, never uploaded as rows.
     UuidMixin,  # The id is generated, so uploads never contain it.
 }
 
