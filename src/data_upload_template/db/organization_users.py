@@ -1,0 +1,548 @@
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, cast
+
+from sqlalchemy import ColumnElement, CursorResult, Select, and_, delete, select, update
+from sqlalchemy.orm import Session, aliased
+
+from .base import BaseDB
+from .models import (
+    File,
+    Organization,
+    OrganizationRole,
+    OrganizationUser,
+    Project,
+    User,
+)
+
+
+@dataclass(frozen=True)
+class Member:
+    """A user as a member of one organization.
+
+    Attributes:
+        user: The member.
+        role: What the member may do in the organization.
+        joined_at: When the user was added.
+    """
+
+    user: User
+    role: OrganizationRole
+    joined_at: datetime
+
+
+@dataclass(frozen=True)
+class UserOrganization:
+    """An organization as seen by one of its members.
+
+    Attributes:
+        organization: The organization.
+        role: What the member may do in it.
+        joined_at: When the member was added.
+    """
+
+    organization: Organization
+    role: OrganizationRole
+    joined_at: datetime
+
+
+@dataclass(frozen=True)
+class VisibleOrganization:
+    """An organization as seen by any user, member or not.
+
+    Attributes:
+        organization: The organization.
+        role: What the user may do in it, or ``None`` if they are not a member.
+        joined_at: When the user was added, or ``None`` if they are not a member.
+    """
+
+    organization: Organization
+    role: OrganizationRole | None
+    joined_at: datetime | None
+
+
+class OrganizationUsersDB(BaseDB):
+    """Create, read, update and delete operations on organization memberships.
+
+    An organization always keeps at least one admin: :meth:`update_member` and
+    :meth:`delete_member` leave admins alone, and :meth:`demote` and
+    :meth:`delete_admin` only succeed while another admin remains.
+    """
+
+    def add_member(
+        self,
+        *,
+        user_id: uuid.UUID,
+        organization_id: uuid.UUID,
+        role: OrganizationRole = OrganizationRole.READ,
+    ) -> OrganizationUser:
+        """Makes a user a member of an organization.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+            role: What the user may do in the organization.
+
+        Returns:
+            The new membership.
+
+        Raises:
+            sqlalchemy.exc.IntegrityError: If the user is already a member, or
+                the user or organization does not exist.
+        """
+        with self._sessions.begin() as session:
+            membership = OrganizationUser(
+                user_id=user_id, organization_id=organization_id, role=role
+            )
+            session.add(membership)
+            return membership
+
+    def get_organization_role(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID
+    ) -> OrganizationRole | None:
+        """Returns a user's role in an organization.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+
+        Returns:
+            The role, or ``None`` if the user is not a member.
+        """
+        with self._sessions() as session:
+            membership = session.get(OrganizationUser, (organization_id, user_id))
+            return None if membership is None else membership.role
+
+    def get_member(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID
+    ) -> Member | None:
+        """Returns one member of an organization.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+
+        Returns:
+            The member, or ``None`` if the user is not a member.
+        """
+        query = (
+            select(User, OrganizationUser.role, OrganizationUser.created_at)
+            .join(OrganizationUser, OrganizationUser.user_id == User.id)
+            .where(*_membership(user_id=user_id, organization_id=organization_id))
+        )
+        with self._sessions() as session:
+            row = session.execute(query).one_or_none()
+        if row is None:
+            return None
+        user, role, joined_at = row
+        return Member(user=user, role=role, joined_at=joined_at)
+
+    def update_member(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID, role: OrganizationRole
+    ) -> OrganizationUser | None:
+        """Changes the role of a member who is not an admin, possibly to admin.
+
+        Use :meth:`demote` for admins.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+            role: The new role.
+
+        Returns:
+            The updated membership, or ``None`` if the user is not a member or
+            is an admin.
+        """
+        return self._update(
+            OrganizationUser,
+            [
+                *_membership(user_id=user_id, organization_id=organization_id),
+                OrganizationUser.role != OrganizationRole.ADMIN,
+            ],
+            {"role": role},
+        )
+
+    def demote(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID, role: OrganizationRole
+    ) -> OrganizationUser | None:
+        """Gives an admin a lesser role, unless they are the last admin.
+
+        Args:
+            user_id: The admin's id.
+            organization_id: The organization's id.
+            role: The new role; not admin.
+
+        Returns:
+            The updated membership, or ``None`` if the user is not an admin of
+            the organization or is its only one.
+
+        Raises:
+            ValueError: If ``role`` is admin.
+        """
+        if role == OrganizationRole.ADMIN:
+            raise ValueError("demote needs a role below admin")
+        statement = (
+            update(OrganizationUser)
+            .where(
+                *_admin_with_another(user_id=user_id, organization_id=organization_id)
+            )
+            .values(role=role)
+            .returning(OrganizationUser)
+        )
+        with self._sessions.begin() as session:
+            _lock_organization(session, organization_id)
+            return session.scalar(statement)
+
+    def list_members(
+        self, organization_id: uuid.UUID, *, limit: int | None = 50, offset: int = 0
+    ) -> list[Member]:
+        """Lists an organization's members, ordered by email address.
+
+        Args:
+            organization_id: The organization's id.
+            limit: The most members to return.
+            offset: How many members to skip, for paging.
+
+        Returns:
+            The members on the requested page; none if the organization does
+            not exist.
+        """
+        query = (
+            select(User, OrganizationUser.role, OrganizationUser.created_at)
+            .join(OrganizationUser, OrganizationUser.user_id == User.id)
+            .where(OrganizationUser.organization_id == organization_id)
+            .order_by(User.email, User.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        with self._sessions() as session:
+            return [
+                Member(user=user, role=role, joined_at=joined_at)
+                for user, role, joined_at in session.execute(query)
+            ]
+
+    def delete_member(self, *, user_id: uuid.UUID, organization_id: uuid.UUID) -> bool:
+        """Removes a member who is not an admin; the user itself is kept.
+
+        Use :meth:`delete_admin` for admins.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+
+        Returns:
+            Whether a member was deleted: ``False`` if the user is not a member
+            or is an admin.
+        """
+        return self._delete(
+            OrganizationUser,
+            [
+                *_membership(user_id=user_id, organization_id=organization_id),
+                OrganizationUser.role != OrganizationRole.ADMIN,
+            ],
+        )
+
+    def delete_admin(self, *, user_id: uuid.UUID, organization_id: uuid.UUID) -> bool:
+        """Removes an admin from an organization, unless they are the last admin.
+
+        Args:
+            user_id: The admin's id.
+            organization_id: The organization's id.
+
+        Returns:
+            Whether the admin was deleted: ``False`` if the user is not an
+            admin of the organization or is its only one.
+        """
+        statement = delete(OrganizationUser).where(
+            *_admin_with_another(user_id=user_id, organization_id=organization_id)
+        )
+        with self._sessions.begin() as session:
+            _lock_organization(session, organization_id)
+            result = session.execute(statement)
+            return cast(CursorResult[Any], result).rowcount > 0
+
+    def list_user_organizations(
+        self, user_id: uuid.UUID, *, limit: int | None = 50, offset: int = 0
+    ) -> list[UserOrganization]:
+        """Lists the organizations a user is a member of, ordered by name.
+
+        Args:
+            user_id: The user's id.
+            limit: The most organizations to return.
+            offset: How many organizations to skip, for paging.
+
+        Returns:
+            The organizations on the requested page, with the user's role.
+        """
+        query = (
+            _user_organizations()
+            .where(OrganizationUser.user_id == user_id)
+            .order_by(Organization.name, Organization.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        with self._sessions() as session:
+            return [
+                UserOrganization(organization=org, role=role, joined_at=joined_at)
+                for org, role, joined_at in session.execute(query)
+            ]
+
+    def list_visible_organizations(
+        self, user_id: uuid.UUID, *, limit: int | None = 50, offset: int = 0
+    ) -> list[VisibleOrganization]:
+        """Lists all organizations, ordered by name, with a user's role in each.
+
+        One query: the user's own membership is joined in where it exists.
+
+        Args:
+            user_id: The user's id.
+            limit: The most organizations to return.
+            offset: How many organizations to skip, for paging.
+
+        Returns:
+            The organizations on the requested page, with the user's role, or
+            ``None`` where they are not a member.
+        """
+        query = (
+            select(Organization, OrganizationUser.role, OrganizationUser.created_at)
+            .outerjoin(
+                OrganizationUser,
+                and_(
+                    OrganizationUser.organization_id == Organization.id,
+                    OrganizationUser.user_id == user_id,
+                ),
+            )
+            .order_by(Organization.name, Organization.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        with self._sessions() as session:
+            return [
+                VisibleOrganization(organization=org, role=role, joined_at=joined_at)
+                for org, role, joined_at in session.execute(query)
+            ]
+
+    def get_user_organization(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID
+    ) -> UserOrganization | None:
+        """Returns an organization together with a member's role in it.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+
+        Returns:
+            The organization and role, or ``None`` if the user is not a member
+            or the organization does not exist.
+        """
+        query = _user_organizations().where(
+            *_membership(user_id=user_id, organization_id=organization_id)
+        )
+        with self._sessions() as session:
+            row = session.execute(query).one_or_none()
+        if row is None:
+            return None
+        organization, role, joined_at = row
+        return UserOrganization(
+            organization=organization, role=role, joined_at=joined_at
+        )
+
+    def get_project_role(
+        self, *, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> OrganizationRole | None:
+        """Returns a user's role in the organization owning a project.
+
+        Args:
+            user_id: The user's id.
+            project_id: The project's id.
+
+        Returns:
+            The role, or ``None`` if the user is not a member or the project
+            does not exist.
+        """
+        query = (
+            select(OrganizationUser.role)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .where(OrganizationUser.user_id == user_id, Project.id == project_id)
+        )
+        with self._sessions() as session:
+            return session.scalar(query)
+
+    def get_file_role(
+        self, *, user_id: uuid.UUID, file_id: uuid.UUID
+    ) -> OrganizationRole | None:
+        """Returns a user's role in the organization owning a file.
+
+        Args:
+            user_id: The user's id.
+            file_id: The stored file's id.
+
+        Returns:
+            The role, or ``None`` if the user is not a member or the file does
+            not exist.
+        """
+        query = (
+            select(OrganizationUser.role)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .join(File, File.project_id == Project.id)
+            .where(OrganizationUser.user_id == user_id, File.id == file_id)
+        )
+        with self._sessions() as session:
+            return session.scalar(query)
+
+    def get_job_role(
+        self, *, user_id: uuid.UUID, job_id: uuid.UUID
+    ) -> OrganizationRole | None:
+        """Returns a user's role in the organization owning a job.
+
+        Args:
+            user_id: The user's id.
+            job_id: The job's id.
+
+        Returns:
+            The role, or ``None`` if the user is not a member or the job does
+            not exist.
+        """
+        query = (
+            select(OrganizationUser.role)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .join(File, File.project_id == Project.id)
+            .where(OrganizationUser.user_id == user_id)
+        )
+        with self._sessions() as session:
+            return session.scalar(query)
+
+    def user_is_in_organization(
+        self, *, user_id: uuid.UUID, organization_id: uuid.UUID
+    ) -> bool:
+        """Returns whether a user is a member of an organization, in any role.
+
+        Args:
+            user_id: The user's id.
+            organization_id: The organization's id.
+        """
+        query = select(
+            select(OrganizationUser)
+            .where(
+                OrganizationUser.user_id == user_id,
+                OrganizationUser.organization_id == organization_id,
+            )
+            .exists()
+        )
+        with self._sessions() as session:
+            return bool(session.scalar(query))
+
+    def user_is_in_project(self, *, user_id: uuid.UUID, project_id: uuid.UUID) -> bool:
+        """Returns whether a user is a member of the organization owning a project.
+
+        Args:
+            user_id: The user's id.
+            project_id: The project's id.
+
+        Returns:
+            Whether the user belongs to the project's organization, in any role;
+            ``False`` if the project does not exist.
+        """
+        query = select(
+            select(OrganizationUser)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .where(OrganizationUser.user_id == user_id, Project.id == project_id)
+            .exists()
+        )
+        with self._sessions() as session:
+            return bool(session.scalar(query))
+
+    def user_can_access_file(self, *, user_id: uuid.UUID, file_id: uuid.UUID) -> bool:
+        """Returns whether a user is a member of the organization owning a file.
+
+        Args:
+            user_id: The user's id.
+            file_id: The stored file's id.
+
+        Returns:
+            Whether the user belongs to the organization of the file's project,
+            in any role; ``False`` if the file does not exist.
+        """
+        query = select(
+            select(OrganizationUser)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .join(File, File.project_id == Project.id)
+            .where(OrganizationUser.user_id == user_id, File.id == file_id)
+            .exists()
+        )
+        with self._sessions() as session:
+            return bool(session.scalar(query))
+
+    def user_can_access_job(self, *, user_id: uuid.UUID, job_id: uuid.UUID) -> bool:
+        """Returns whether a user is a member of the organization owning a job.
+
+        Args:
+            user_id: The user's id.
+            job_id: The job's id.
+
+        Returns:
+            Whether the user belongs to the organization of the project the
+            job's file is in, in any role; ``False`` if the job does not exist.
+        """
+        query = select(
+            select(OrganizationUser)
+            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            .join(File, File.project_id == Project.id)
+            .where(OrganizationUser.user_id == user_id)
+            .exists()
+        )
+        with self._sessions() as session:
+            return bool(session.scalar(query))
+
+
+def _user_organizations() -> Select[Organization, OrganizationRole, datetime]:
+    """Organizations joined with their memberships, before filtering."""
+    return select(
+        Organization, OrganizationUser.role, OrganizationUser.created_at
+    ).join(OrganizationUser, OrganizationUser.organization_id == Organization.id)
+
+
+def _admin_with_another(
+    *, user_id: uuid.UUID, organization_id: uuid.UUID
+) -> list[ColumnElement[bool]]:
+    """Conditions matching an admin's membership while another admin remains."""
+    other = aliased(OrganizationUser)
+    another_admin = (
+        select(other)
+        .where(
+            other.organization_id == organization_id,
+            other.role == OrganizationRole.ADMIN,
+            other.user_id != user_id,
+        )
+        .exists()
+    )
+    return [
+        *_membership(user_id=user_id, organization_id=organization_id),
+        OrganizationUser.role == OrganizationRole.ADMIN,
+        another_admin,
+    ]
+
+
+def _lock_organization(session: Session, organization_id: uuid.UUID) -> None:
+    """Locks an organization's row until the transaction ends.
+
+    Admin changes take this lock first. Otherwise two admins demoting each
+    other at once would each still see the other as admin, under Postgres'
+    default isolation, and leave the organization without one.
+    """
+    session.execute(
+        select(Organization.id)
+        .where(Organization.id == organization_id)
+        .with_for_update()
+    )
+
+
+def _membership(
+    *, user_id: uuid.UUID, organization_id: uuid.UUID
+) -> list[ColumnElement[bool]]:
+    """Conditions matching one user's membership of one organization."""
+    return [
+        OrganizationUser.user_id == user_id,
+        OrganizationUser.organization_id == organization_id,
+    ]
