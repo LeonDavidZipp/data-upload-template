@@ -7,7 +7,14 @@ from moto import mock_aws
 from mypy_boto3_s3 import S3Client
 from testcontainers.community.postgres import PostgresContainer
 
-from data_upload_template.db import migrate
+from data_upload_template.db import (
+    FilesDB,
+    Organization,
+    OrganizationsDB,
+    OrganizationUsersDB,
+    UsersDB,
+    migrate,
+)
 from data_upload_template.s3 import S3, S3Signer
 from tests._db import engine as db_engine
 from tests._db import truncate_all
@@ -76,3 +83,33 @@ def s3(s3_client: S3Client) -> S3:
 def s3_signer(s3_client: S3Client) -> S3Signer:
     """Returns the signer for the mocked test bucket."""
     return S3Signer(s3_client, TEST_BUCKET)
+
+
+@pytest.fixture
+def users_db(fresh_database: sa.Engine) -> UsersDB:
+    """Returns the users interactor on a freshly migrated, empty database."""
+    return UsersDB(fresh_database)
+
+
+@pytest.fixture
+def organizations_db(fresh_database: sa.Engine) -> OrganizationsDB:
+    """Returns the organizations interactor on a freshly migrated, empty database."""
+    return OrganizationsDB(fresh_database)
+
+
+@pytest.fixture
+def organization_users_db(fresh_database: sa.Engine) -> OrganizationUsersDB:
+    """Returns the memberships interactor on a freshly migrated, empty database."""
+    return OrganizationUsersDB(fresh_database)
+
+
+@pytest.fixture
+def files_db(fresh_database: sa.Engine) -> FilesDB:
+    """Returns the files interactor on a freshly migrated, empty database."""
+    return FilesDB(fresh_database)
+
+
+@pytest.fixture
+def organization(organizations_db: OrganizationsDB) -> Organization:
+    """Returns an organization without members or projects."""
+    return organizations_db.create("Acme")

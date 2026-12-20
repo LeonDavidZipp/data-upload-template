@@ -9,7 +9,6 @@ from mypy_boto3_s3 import S3Client
 
 from data_upload_template.app import app
 from data_upload_template.config import get_settings
-from data_upload_template.db import UsersDB
 
 
 @pytest.fixture(scope="function")
@@ -23,12 +22,6 @@ def client(
     """
     with _run_client() as client:
         yield client
-
-
-@pytest.fixture
-def users_db(fresh_database: sa.Engine) -> UsersDB:
-    """Returns the users interactor on a freshly migrated, empty database."""
-    return UsersDB(fresh_database)
 
 
 @contextmanager
