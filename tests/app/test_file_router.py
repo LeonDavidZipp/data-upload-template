@@ -21,9 +21,9 @@ from data_upload_template.db import (
     File,
     FileRead,
     FilesDB,
+    OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
-    OrganizationUsersDB,
     User,
     UsersDB,
 )
@@ -61,7 +61,7 @@ def project_id(
 def api(
     users_db: UsersDB,
     files_db: FilesDB,
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     s3: S3,
     s3_signer: S3Signer,
     monkeypatch: pytest.MonkeyPatch,
@@ -75,7 +75,7 @@ def api(
     app.dependency_overrides = {
         auth.get_current_user: lambda: CURRENT_USER,
         db.get_users_db: lambda: users_db,
-        db.get_organization_users_db: lambda: organization_users_db,
+        db.get_organization_members_db: lambda: organization_members_db,
         db.get_files_db: lambda: files_db,
         s3_dependencies.get_s3: lambda: s3,
         s3_dependencies.get_s3_signer: lambda: s3_signer,
@@ -158,14 +158,14 @@ def test_upload_url_rejects_invalid_claim(api: TestClient, project_id: uuid.UUID
 @pytest.mark.parametrize("endpoint", ["url/upload", "upload/complete"])
 def test_uploading_needs_write_access(
     api: TestClient,
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organizations_db: OrganizationsDB,
     fresh_database: sa.Engine,
     user: User,
     endpoint: str,
 ):
     organization = organizations_db.create("Read only")
-    organization_users_db.add_member(
+    organization_members_db.add_member(
         user_id=user.id, organization_id=organization.id, role=OrganizationRole.READ
     )
     project_id = create_project(fresh_database, organization)
@@ -322,14 +322,14 @@ def test_upload_changed_during_check_is_not_registered(
 def test_download_url_for_member(
     api: TestClient,
     files_db: FilesDB,
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organizations_db: OrganizationsDB,
     fresh_database: sa.Engine,
     s3: S3,
     user: User,
 ):
     organization = organizations_db.create("Read only")
-    organization_users_db.add_member(
+    organization_members_db.add_member(
         user_id=user.id, organization_id=organization.id, role=OrganizationRole.READ
     )
     file = _store_file(files_db, s3, create_project(fresh_database, organization))

@@ -9,10 +9,10 @@ from data_upload_template.db import (
     File,
     FilesDB,
     Organization,
+    OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
     OrganizationUser,
-    OrganizationUsersDB,
     Project,
     User,
     UsersDB,
@@ -75,7 +75,7 @@ def test_create_with_too_long_name_raises(organizations_db: OrganizationsDB):
 
 def test_create_with_admin_adds_only_that_member(
     organizations_db: OrganizationsDB,
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
 ):
     admin, other = create_user(users_db, 0), create_user(users_db, 1)
@@ -83,7 +83,7 @@ def test_create_with_admin_adds_only_that_member(
     organization = organizations_db.create("Acme", admin_id=admin.id)
 
     def role(user: User) -> OrganizationRole | None:
-        return organization_users_db.get_organization_role(
+        return organization_members_db.get_organization_role(
             user_id=user.id, organization_id=organization.id
         )
 

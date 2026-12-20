@@ -11,8 +11,8 @@ from .auth import (
 )
 from .db import (
     FilesDBDep,
+    OrganizationMembersDBDep,
     OrganizationsDBDep,
-    OrganizationUsersDBDep,
     ProjectsDBDep,
     UsersDBDep,
 )
@@ -25,7 +25,7 @@ __all__ = [
     "FilesDBDep",
     "OrganizationAccessDep",
     "OrganizationAdminDep",
-    "OrganizationUsersDBDep",
+    "OrganizationMembersDBDep",
     "OrganizationWriteDep",
     "OrganizationsDBDep",
     "ProjectAccessDep",

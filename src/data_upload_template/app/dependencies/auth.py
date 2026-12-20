@@ -20,9 +20,9 @@ from jwt.exceptions import PyJWTError
 from sqlalchemy.exc import IntegrityError
 
 from ...config import get_settings
-from ...db import CurrentUser, OrganizationRole, OrganizationUsersDB, User
+from ...db import CurrentUser, OrganizationMembersDB, OrganizationRole, User
 from ..exceptions import AccessDeniedError, EmailTakenError
-from .db import OrganizationUsersDBDep, UsersDBDep
+from .db import OrganizationMembersDBDep, UsersDBDep
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -122,14 +122,14 @@ UserDep = Annotated[User, Depends(get_user)]
 def require_organization_access(
     organization_id: uuid.UUID,
     user: UserDep,
-    organization_users_db: OrganizationUsersDBDep,
+    organization_members_db: OrganizationMembersDBDep,
 ) -> None:
     """Lets the request through only if the user is in the organization.
 
     Raises:
         AccessDeniedError: If not, or if the organization does not exist.
     """
-    if not organization_users_db.user_is_in_organization(
+    if not organization_members_db.user_is_in_organization(
         user_id=user.id, organization_id=organization_id
     ):
         raise _denied(user, "organization", organization_id)
@@ -138,14 +138,14 @@ def require_organization_access(
 def require_project_access(
     project_id: uuid.UUID,
     user: UserDep,
-    organization_users_db: OrganizationUsersDBDep,
+    organization_members_db: OrganizationMembersDBDep,
 ) -> None:
     """Lets the request through only if the user is in the project's organization.
 
     Raises:
         AccessDeniedError: If not, or if the project does not exist.
     """
-    if not organization_users_db.user_is_in_project(
+    if not organization_members_db.user_is_in_project(
         user_id=user.id, project_id=project_id
     ):
         raise _denied(user, "project", project_id)
@@ -154,14 +154,16 @@ def require_project_access(
 def require_file_access(
     file_id: uuid.UUID,
     user: UserDep,
-    organization_users_db: OrganizationUsersDBDep,
+    organization_members_db: OrganizationMembersDBDep,
 ) -> None:
     """Lets the request through only if the user is in the file's organization.
 
     Raises:
         AccessDeniedError: If not, or if the file does not exist.
     """
-    if not organization_users_db.user_can_access_file(user_id=user.id, file_id=file_id):
+    if not organization_members_db.user_can_access_file(
+        user_id=user.id, file_id=file_id
+    ):
         raise _denied(user, "file", file_id)
 
 
@@ -170,15 +172,15 @@ _RANK = {OrganizationRole.READ: 0, OrganizationRole.WRITE: 1, OrganizationRole.A
 
 def _require_organization_role(
     minimum: OrganizationRole,
-) -> Callable[[uuid.UUID, User, OrganizationUsersDB], OrganizationRole]:
+) -> Callable[[uuid.UUID, User, OrganizationMembersDB], OrganizationRole]:
     """Builds a dependency that requires at least ``minimum`` in the organization."""
 
     def require_role(
         organization_id: uuid.UUID,
         user: UserDep,
-        organization_users_db: OrganizationUsersDBDep,
+        organization_members_db: OrganizationMembersDBDep,
     ) -> OrganizationRole:
-        role = organization_users_db.get_organization_role(
+        role = organization_members_db.get_organization_role(
             user_id=user.id, organization_id=organization_id
         )
         if role is None or _RANK[role] < _RANK[minimum]:
@@ -204,7 +206,7 @@ FileAccessDep = Annotated[None, Depends(require_file_access)]
 def require_project_write(
     project_id: uuid.UUID,
     user: UserDep,
-    organization_users_db: OrganizationUsersDBDep,
+    organization_members_db: OrganizationMembersDBDep,
 ) -> None:
     """Lets the request through only with the write or admin role in the
     project's organization.
@@ -212,7 +214,7 @@ def require_project_write(
     Raises:
         AccessDeniedError: If not, or if the project does not exist.
     """
-    role = organization_users_db.get_project_role(
+    role = organization_members_db.get_project_role(
         user_id=user.id, project_id=project_id
     )
     if not can_write(role):
@@ -222,7 +224,7 @@ def require_project_write(
 def require_file_write(
     file_id: uuid.UUID,
     user: UserDep,
-    organization_users_db: OrganizationUsersDBDep,
+    organization_members_db: OrganizationMembersDBDep,
 ) -> None:
     """Lets the request through only with the write or admin role in the file's
     organization.
@@ -232,7 +234,7 @@ def require_file_write(
     Raises:
         AccessDeniedError: If not, or if the file does not exist.
     """
-    role = organization_users_db.get_file_role(user_id=user.id, file_id=file_id)
+    role = organization_members_db.get_file_role(user_id=user.id, file_id=file_id)
     if not can_write(role):
         raise _denied(user, "file", file_id)
 

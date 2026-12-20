@@ -5,7 +5,7 @@ from fastapi import Depends
 from sqlalchemy import Engine, create_engine
 
 from ...config import get_database_settings
-from ...db import FilesDB, OrganizationsDB, OrganizationUsersDB, ProjectsDB, UsersDB
+from ...db import FilesDB, OrganizationMembersDB, OrganizationsDB, ProjectsDB, UsersDB
 
 
 @cache
@@ -47,15 +47,15 @@ def get_projects_db() -> ProjectsDB:
 
 
 @cache
-def get_organization_users_db() -> OrganizationUsersDB:
+def get_organization_members_db() -> OrganizationMembersDB:
     """Returns the shared interactor for memberships and access checks."""
-    return OrganizationUsersDB(get_engine())
+    return OrganizationMembersDB(get_engine())
 
 
 FilesDBDep = Annotated[FilesDB, Depends(get_files_db)]
 UsersDBDep = Annotated[UsersDB, Depends(get_users_db)]
 OrganizationsDBDep = Annotated[OrganizationsDB, Depends(get_organizations_db)]
 ProjectsDBDep = Annotated[ProjectsDB, Depends(get_projects_db)]
-OrganizationUsersDBDep = Annotated[
-    OrganizationUsersDB, Depends(get_organization_users_db)
+OrganizationMembersDBDep = Annotated[
+    OrganizationMembersDB, Depends(get_organization_members_db)
 ]

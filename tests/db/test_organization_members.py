@@ -8,9 +8,9 @@ from sqlalchemy.exc import IntegrityError
 from data_upload_template.db import (
     FilesDB,
     Organization,
+    OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
-    OrganizationUsersDB,
     User,
     UsersDB,
 )
@@ -47,7 +47,7 @@ def other_organization(organizations_db: OrganizationsDB) -> Organization:
 
 
 def _add(
-    db: OrganizationUsersDB,
+    db: OrganizationMembersDB,
     user: User,
     organization: Organization,
     role: OrganizationRole,
@@ -56,7 +56,7 @@ def _add(
 
 
 def _role(
-    db: OrganizationUsersDB, user: User, organization: Organization
+    db: OrganizationMembersDB, user: User, organization: Organization
 ) -> OrganizationRole | None:
     """Returns the user's stored role, or ``None`` if they are not a member."""
     return db.get_organization_role(user_id=user.id, organization_id=organization.id)
@@ -67,70 +67,76 @@ def _role(
 
 @pytest.mark.parametrize("role", [READ, WRITE, ADMIN])
 def test_add_member_stores_role(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     role: OrganizationRole,
 ):
-    membership = organization_users_db.add_member(
+    membership = organization_members_db.add_member(
         user_id=user.id, organization_id=organization.id, role=role
     )
 
     assert membership.user_id == user.id
     assert membership.organization_id == organization.id
     assert membership.role == role
-    assert _role(organization_users_db, user, organization) == role
+    assert _role(organization_members_db, user, organization) == role
 
 
 def test_add_member_defaults_to_read(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    organization_users_db.add_member(user_id=user.id, organization_id=organization.id)
+    organization_members_db.add_member(user_id=user.id, organization_id=organization.id)
 
-    assert _role(organization_users_db, user, organization) == READ
+    assert _role(organization_members_db, user, organization) == READ
 
 
 def test_add_member_twice_raises_and_keeps_role(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    _add(organization_users_db, user, organization, READ)
+    _add(organization_members_db, user, organization, READ)
 
     with pytest.raises(IntegrityError):
-        _add(organization_users_db, user, organization, ADMIN)
+        _add(organization_members_db, user, organization, ADMIN)
 
-    assert _role(organization_users_db, user, organization) == READ
+    assert _role(organization_members_db, user, organization) == READ
 
 
 def test_add_member_with_nonexistent_user_raises(
-    organization_users_db: OrganizationUsersDB, organization: Organization
+    organization_members_db: OrganizationMembersDB, organization: Organization
 ):
     with pytest.raises(IntegrityError):
-        organization_users_db.add_member(
+        organization_members_db.add_member(
             user_id=uuid.uuid4(), organization_id=organization.id
         )
 
 
 def test_add_member_to_nonexistent_organization_raises(
-    organization_users_db: OrganizationUsersDB, user: User
+    organization_members_db: OrganizationMembersDB, user: User
 ):
     with pytest.raises(IntegrityError):
-        organization_users_db.add_member(user_id=user.id, organization_id=uuid.uuid4())
+        organization_members_db.add_member(
+            user_id=user.id, organization_id=uuid.uuid4()
+        )
 
 
 # --- reading one membership -----------------------------------------------------------
 
 
 def test_lookups_of_member(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     fresh_database: sa.Engine,
 ):
     before = database_time(fresh_database)
-    _add(organization_users_db, user, organization, WRITE)
+    _add(organization_members_db, user, organization, WRITE)
     after = database_time(fresh_database)
 
-    member = organization_users_db.get_member(
+    member = organization_members_db.get_member(
         user_id=user.id, organization_id=organization.id
     )
     assert member is not None
@@ -138,7 +144,7 @@ def test_lookups_of_member(
     assert member.role == WRITE
     assert before <= member.joined_at <= after
 
-    user_organization = organization_users_db.get_user_organization(
+    user_organization = organization_members_db.get_user_organization(
         user_id=user.id, organization_id=organization.id
     )
     assert user_organization is not None
@@ -146,23 +152,23 @@ def test_lookups_of_member(
     assert user_organization.role == WRITE
     assert user_organization.joined_at == member.joined_at
 
-    assert organization_users_db.user_is_in_organization(
+    assert organization_members_db.user_is_in_organization(
         user_id=user.id, organization_id=organization.id
     )
 
 
 def test_lookups_of_non_member(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
     # Neither the user's membership elsewhere nor another member here may match.
-    _add(organization_users_db, user, other_organization, ADMIN)
-    _add(organization_users_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, other_organization, ADMIN)
+    _add(organization_members_db, other_user, organization, ADMIN)
 
-    db = organization_users_db
+    db = organization_members_db
     user_id, organization_id = user.id, organization.id
     assert _role(db, user, organization) is None
     assert db.get_member(user_id=user_id, organization_id=organization_id) is None
@@ -182,65 +188,69 @@ def test_lookups_of_non_member(
     ("old", "new"), [(READ, WRITE), (READ, ADMIN), (WRITE, READ), (WRITE, ADMIN)]
 )
 def test_update_member_changes_role(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     old: OrganizationRole,
     new: OrganizationRole,
 ):
-    _add(organization_users_db, user, organization, old)
+    _add(organization_members_db, user, organization, old)
 
-    updated = organization_users_db.update_member(
+    updated = organization_members_db.update_member(
         user_id=user.id, organization_id=organization.id, role=new
     )
 
     assert updated is not None
     assert updated.role == new
     assert updated.updated_at > updated.created_at
-    assert _role(organization_users_db, user, organization) == new
+    assert _role(organization_members_db, user, organization) == new
 
 
 def test_update_member_leaves_other_memberships_alone(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, READ)
-    _add(organization_users_db, user, other_organization, READ)
-    _add(organization_users_db, other_user, organization, READ)
+    _add(organization_members_db, user, organization, READ)
+    _add(organization_members_db, user, other_organization, READ)
+    _add(organization_members_db, other_user, organization, READ)
 
-    organization_users_db.update_member(
+    organization_members_db.update_member(
         user_id=user.id, organization_id=organization.id, role=WRITE
     )
 
-    assert _role(organization_users_db, user, other_organization) == READ
-    assert _role(organization_users_db, other_user, organization) == READ
+    assert _role(organization_members_db, user, other_organization) == READ
+    assert _role(organization_members_db, other_user, organization) == READ
 
 
 def test_update_member_does_not_change_admin(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
 
-    updated = organization_users_db.update_member(
+    updated = organization_members_db.update_member(
         user_id=user.id, organization_id=organization.id, role=READ
     )
 
     assert updated is None
-    assert _role(organization_users_db, user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) == ADMIN
 
 
 def test_update_member_does_not_add_non_member(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    updated = organization_users_db.update_member(
+    updated = organization_members_db.update_member(
         user_id=user.id, organization_id=organization.id, role=READ
     )
 
     assert updated is None
-    assert _role(organization_users_db, user, organization) is None
+    assert _role(organization_members_db, user, organization) is None
 
 
 # --- delete_member --------------------------------------------------------------------
@@ -248,7 +258,7 @@ def test_update_member_does_not_add_non_member(
 
 @pytest.mark.parametrize("role", [READ, WRITE])
 def test_delete_member_ends_only_that_membership(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
     other_organization: Organization,
@@ -256,38 +266,42 @@ def test_delete_member_ends_only_that_membership(
     other_user: User,
     role: OrganizationRole,
 ):
-    _add(organization_users_db, user, organization, role)
-    _add(organization_users_db, user, other_organization, role)
-    _add(organization_users_db, other_user, organization, role)
+    _add(organization_members_db, user, organization, role)
+    _add(organization_members_db, user, other_organization, role)
+    _add(organization_members_db, other_user, organization, role)
 
-    deleted = organization_users_db.delete_member(
+    deleted = organization_members_db.delete_member(
         user_id=user.id, organization_id=organization.id
     )
 
     assert deleted is True
-    assert _role(organization_users_db, user, organization) is None
-    assert _role(organization_users_db, user, other_organization) == role
-    assert _role(organization_users_db, other_user, organization) == role
+    assert _role(organization_members_db, user, organization) is None
+    assert _role(organization_members_db, user, other_organization) == role
+    assert _role(organization_members_db, other_user, organization) == role
     assert users_db.get(user.id) is not None
 
 
 def test_delete_member_does_not_delete_admin(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
 
-    deleted = organization_users_db.delete_member(
+    deleted = organization_members_db.delete_member(
         user_id=user.id, organization_id=organization.id
     )
 
     assert deleted is False
-    assert _role(organization_users_db, user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) == ADMIN
 
 
 def test_delete_member_of_non_member_returns_false(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
-    deleted = organization_users_db.delete_member(
+    deleted = organization_members_db.delete_member(
         user_id=user.id, organization_id=organization.id
     )
 
@@ -299,89 +313,91 @@ def test_delete_member_of_non_member_returns_false(
 
 @pytest.mark.parametrize("role", [READ, WRITE])
 def test_demote_admin_while_another_remains(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     other_user: User,
     role: OrganizationRole,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
-    _add(organization_users_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
+    _add(organization_members_db, other_user, organization, ADMIN)
 
-    demoted = organization_users_db.demote(
+    demoted = organization_members_db.demote(
         user_id=user.id, organization_id=organization.id, role=role
     )
 
     assert demoted is not None
     assert demoted.role == role
-    assert _role(organization_users_db, user, organization) == role
-    assert _role(organization_users_db, other_user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) == role
+    assert _role(organization_members_db, other_user, organization) == ADMIN
 
 
 def test_demote_keeps_last_admin(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
     # Neither a lesser member nor an admin of another organization counts.
-    _add(organization_users_db, other_user, organization, WRITE)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, other_user, organization, WRITE)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    demoted = organization_users_db.demote(
+    demoted = organization_members_db.demote(
         user_id=user.id, organization_id=organization.id, role=READ
     )
 
     assert demoted is None
-    assert _role(organization_users_db, user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) == ADMIN
 
 
 def test_demote_does_not_change_non_admin(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, organization, ADMIN)
 
-    demoted = organization_users_db.demote(
+    demoted = organization_members_db.demote(
         user_id=user.id, organization_id=organization.id, role=READ
     )
 
     assert demoted is None
-    assert _role(organization_users_db, user, organization) == WRITE
+    assert _role(organization_members_db, user, organization) == WRITE
 
 
 def test_demote_to_admin_raises(
-    organization_users_db: OrganizationUsersDB, organization: Organization, user: User
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
 ):
     with pytest.raises(ValueError, match="below admin"):
-        organization_users_db.demote(
+        organization_members_db.demote(
             user_id=user.id, organization_id=organization.id, role=ADMIN
         )
 
 
 def test_admins_demoted_at_once_leave_one(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
 ):
     admins = [create_user(users_db, i) for i in range(4)]
     for admin in admins:
-        _add(organization_users_db, admin, organization, ADMIN)
+        _add(organization_members_db, admin, organization, ADMIN)
 
     def demote(admin: User) -> None:
-        organization_users_db.demote(
+        organization_members_db.demote(
             user_id=admin.id, organization_id=organization.id, role=READ
         )
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(demote, admins))
 
-    roles = [_role(organization_users_db, admin, organization) for admin in admins]
+    roles = [_role(organization_members_db, admin, organization) for admin in admins]
     assert all(e is not None for e in roles)
     assert roles.count(ADMIN) == 1
     assert roles.count(READ) == 3
@@ -391,80 +407,80 @@ def test_admins_demoted_at_once_leave_one(
 
 
 def test_delete_admin_while_another_remains(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
-    _add(organization_users_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
+    _add(organization_members_db, other_user, organization, ADMIN)
 
-    deleted = organization_users_db.delete_admin(
+    deleted = organization_members_db.delete_admin(
         user_id=user.id, organization_id=organization.id
     )
 
     assert deleted is True
-    assert _role(organization_users_db, user, organization) is None
-    assert _role(organization_users_db, other_user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) is None
+    assert _role(organization_members_db, other_user, organization) == ADMIN
     assert users_db.get(user.id) is not None
 
 
 def test_delete_admin_keeps_last_admin(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
     # Neither a lesser member nor an admin of another organization counts.
-    _add(organization_users_db, other_user, organization, WRITE)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, other_user, organization, WRITE)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    deleted = organization_users_db.delete_admin(
+    deleted = organization_members_db.delete_admin(
         user_id=user.id, organization_id=organization.id
     )
 
     assert deleted is False
-    assert _role(organization_users_db, user, organization) == ADMIN
+    assert _role(organization_members_db, user, organization) == ADMIN
 
 
 def test_delete_admin_does_not_delete_non_admin(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, organization, ADMIN)
 
-    deleted = organization_users_db.delete_admin(
+    deleted = organization_members_db.delete_admin(
         user_id=user.id, organization_id=organization.id
     )
 
     assert deleted is False
-    assert _role(organization_users_db, user, organization) == WRITE
+    assert _role(organization_members_db, user, organization) == WRITE
 
 
 def test_admins_deleted_at_once_leave_one(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
 ):
     admins = [create_user(users_db, i) for i in range(4)]
     for admin in admins:
-        _add(organization_users_db, admin, organization, ADMIN)
+        _add(organization_members_db, admin, organization, ADMIN)
 
     def delete(admin: User) -> None:
-        organization_users_db.delete_admin(
+        organization_members_db.delete_admin(
             user_id=admin.id, organization_id=organization.id
         )
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(delete, admins))
 
-    [remaining] = organization_users_db.list_members(organization.id)
+    [remaining] = organization_members_db.list_members(organization.id)
     assert remaining.role == ADMIN
 
 
@@ -473,7 +489,7 @@ def test_admins_deleted_at_once_leave_one(
 
 @PAGES
 def test_list_members_pages_by_email(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
     limit: int | None,
@@ -482,9 +498,9 @@ def test_list_members_pages_by_email(
 ):
     by_email = [create_user(users_db, i) for i in range(5)]
     for user in reversed(by_email):
-        _add(organization_users_db, user, organization, READ)
+        _add(organization_members_db, user, organization, READ)
 
-    members = organization_users_db.list_members(
+    members = organization_members_db.list_members(
         organization.id, limit=limit, offset=offset
     )
 
@@ -492,19 +508,19 @@ def test_list_members_pages_by_email(
 
 
 def test_list_members_returns_only_own_members_with_roles(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     users_db: UsersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, organization, ADMIN)
-    _add(organization_users_db, user, other_organization, READ)
-    _add(organization_users_db, create_user(users_db, 2), other_organization, READ)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, organization, ADMIN)
+    _add(organization_members_db, user, other_organization, READ)
+    _add(organization_members_db, create_user(users_db, 2), other_organization, READ)
 
-    members = organization_users_db.list_members(organization.id)
+    members = organization_members_db.list_members(organization.id)
 
     assert [(m.user.id, m.role) for m in members] == [
         (user.id, WRITE),
@@ -517,7 +533,7 @@ def test_list_members_returns_only_own_members_with_roles(
 
 @PAGES
 def test_list_user_organizations_pages_by_name(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organizations_db: OrganizationsDB,
     user: User,
     limit: int | None,
@@ -527,7 +543,7 @@ def test_list_user_organizations_pages_by_name(
     for name in "CAEBD":
         organizations_db.create(name, admin_id=user.id)
 
-    organizations = organization_users_db.list_user_organizations(
+    organizations = organization_members_db.list_user_organizations(
         user.id, limit=limit, offset=offset
     )
 
@@ -535,17 +551,17 @@ def test_list_user_organizations_pages_by_name(
 
 
 def test_list_user_organizations_returns_only_own_with_role(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, organization, ADMIN)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, organization, ADMIN)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    [actual] = organization_users_db.list_user_organizations(user.id)
+    [actual] = organization_members_db.list_user_organizations(user.id)
 
     assert actual.organization.id == organization.id
     assert actual.role == WRITE
@@ -556,7 +572,7 @@ def test_list_user_organizations_returns_only_own_with_role(
 
 @PAGES
 def test_list_visible_organizations_pages_by_name(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organizations_db: OrganizationsDB,
     user: User,
     limit: int | None,
@@ -566,7 +582,7 @@ def test_list_visible_organizations_pages_by_name(
     for name in "CAEBD":
         organizations_db.create(name)
 
-    organizations = organization_users_db.list_visible_organizations(
+    organizations = organization_members_db.list_visible_organizations(
         user.id, limit=limit, offset=offset
     )
 
@@ -574,17 +590,17 @@ def test_list_visible_organizations_pages_by_name(
 
 
 def test_list_visible_organizations_includes_those_without_membership(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
     other_user: User,
 ):
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, organization, ADMIN)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, organization, ADMIN)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    joined, not_joined = organization_users_db.list_visible_organizations(user.id)
+    joined, not_joined = organization_members_db.list_visible_organizations(user.id)
 
     assert joined.organization.id == organization.id
     assert joined.role == WRITE
@@ -598,7 +614,7 @@ def test_list_visible_organizations_includes_those_without_membership(
 
 
 def test_project_access(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     organization: Organization,
     other_organization: Organization,
     user: User,
@@ -606,10 +622,10 @@ def test_project_access(
     fresh_database: sa.Engine,
 ):
     project_id = create_project(fresh_database, organization)
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    db = organization_users_db
+    db = organization_members_db
     assert db.get_project_role(user_id=user.id, project_id=project_id) == WRITE
     assert db.user_is_in_project(user_id=user.id, project_id=project_id)
 
@@ -618,7 +634,7 @@ def test_project_access(
 
 
 def test_file_access(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     files_db: FilesDB,
     organization: Organization,
     other_organization: Organization,
@@ -630,10 +646,10 @@ def test_file_access(
     file = files_db.create(
         project_id, key="data.csv", size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
     )
-    _add(organization_users_db, user, organization, WRITE)
-    _add(organization_users_db, other_user, other_organization, ADMIN)
+    _add(organization_members_db, user, organization, WRITE)
+    _add(organization_members_db, other_user, other_organization, ADMIN)
 
-    db = organization_users_db
+    db = organization_members_db
     assert db.get_file_role(user_id=user.id, file_id=file.id) == WRITE
     assert db.user_can_access_file(user_id=user.id, file_id=file.id)
 
@@ -642,7 +658,7 @@ def test_file_access(
 
 
 def test_access_to_nonexistent_project_or_file_is_denied(
-    organization_users_db: OrganizationUsersDB,
+    organization_members_db: OrganizationMembersDB,
     files_db: FilesDB,
     organization: Organization,
     user: User,
@@ -652,9 +668,9 @@ def test_access_to_nonexistent_project_or_file_is_denied(
     files_db.create(
         project_id, key="data.csv", size_bytes=SIZE_BYTES, content_hash=CONTENT_HASH
     )
-    _add(organization_users_db, user, organization, ADMIN)
+    _add(organization_members_db, user, organization, ADMIN)
 
-    db = organization_users_db
+    db = organization_members_db
     assert db.get_project_role(user_id=user.id, project_id=uuid.uuid4()) is None
     assert not db.user_is_in_project(user_id=user.id, project_id=uuid.uuid4())
     assert db.get_file_role(user_id=user.id, file_id=uuid.uuid4()) is None

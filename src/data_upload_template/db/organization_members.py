@@ -62,7 +62,7 @@ class VisibleOrganization:
     joined_at: datetime | None
 
 
-class OrganizationUsersDB(BaseDB):
+class OrganizationMembersDB(BaseDB):
     """Create, read, update and delete operations on organization memberships.
 
     An organization always keeps at least one admin: :meth:`update_member` and

@@ -18,9 +18,9 @@ from .models import (
     UserRead,
     UuidMixin,
 )
-from .organization_users import (
+from .organization_members import (
     Member,
-    OrganizationUsersDB,
+    OrganizationMembersDB,
     UserOrganization,
     VisibleOrganization,
 )
@@ -46,7 +46,7 @@ __all__ = [
     "OrganizationRole",
     "OrganizationUser",
     "OrganizationUserRead",
-    "OrganizationUsersDB",
+    "OrganizationMembersDB",
     "OrganizationsDB",
     "Page",
     "Project",

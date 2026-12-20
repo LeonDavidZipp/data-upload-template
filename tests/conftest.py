@@ -10,8 +10,8 @@ from testcontainers.community.postgres import PostgresContainer
 from data_upload_template.db import (
     FilesDB,
     Organization,
+    OrganizationMembersDB,
     OrganizationsDB,
-    OrganizationUsersDB,
     ProjectsDB,
     UsersDB,
     migrate,
@@ -99,9 +99,9 @@ def organizations_db(fresh_database: sa.Engine) -> OrganizationsDB:
 
 
 @pytest.fixture
-def organization_users_db(fresh_database: sa.Engine) -> OrganizationUsersDB:
+def organization_members_db(fresh_database: sa.Engine) -> OrganizationMembersDB:
     """Returns the memberships interactor on a freshly migrated, empty database."""
-    return OrganizationUsersDB(fresh_database)
+    return OrganizationMembersDB(fresh_database)
 
 
 @pytest.fixture
