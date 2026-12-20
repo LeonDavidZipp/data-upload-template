@@ -25,6 +25,7 @@ from .organization_users import (
     VisibleOrganization,
 )
 from .organizations import OrganizationsDB
+from .projects import ProjectsDB
 from .schemas import BaseSchema, TimestampSchema
 from .users import CurrentUser, UsersDB
 from .validation import validate_against_schema
@@ -50,6 +51,7 @@ __all__ = [
     "Page",
     "Project",
     "ProjectRead",
+    "ProjectsDB",
     "TimestampMixin",
     "TimestampSchema",
     "User",
