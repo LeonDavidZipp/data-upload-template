@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
-from .models import FileEntry
+from .models import File
 
 
 class FileChanges(TypedDict, total=False):
@@ -47,7 +47,7 @@ class DB:
         """Brings the database schema up to date. Not implemented yet."""
         ...
 
-    def create_file(self, file: FileEntry) -> FileEntry:
+    def create_file(self, file: File) -> File:
         """Records a file already stored in S3.
 
         Args:
@@ -64,7 +64,7 @@ class DB:
             session.add(file)
         return file
 
-    def create_files(self, files: Iterable[FileEntry]) -> list[FileEntry]:
+    def create_files(self, files: Iterable[File]) -> list[File]:
         """Records several files already stored in S3, in one transaction.
 
         Either every file is recorded or, on error, none is.
@@ -85,7 +85,7 @@ class DB:
             session.add_all(files)
         return files
 
-    def get_file(self, id: uuid.UUID) -> FileEntry | None:
+    def get_file(self, id: uuid.UUID) -> File | None:
         """Looks up a file by its id.
 
         Args:
@@ -95,9 +95,9 @@ class DB:
             The file record, or ``None`` if it does not exist.
         """
         with self._sessions() as session:
-            return session.get(FileEntry, id)
+            return session.get(File, id)
 
-    def list_files(self, *, limit: int | None = 50, offset: int = 0) -> list[FileEntry]:
+    def list_files(self, *, limit: int | None = 50, offset: int = 0) -> list[File]:
         """Lists files, newest first.
 
         Args:
@@ -108,17 +108,12 @@ class DB:
             The file records, which may be empty.
         """
         query = (
-            sa.select(FileEntry)
-            .order_by(FileEntry.created_at.desc())
-            .limit(limit)
-            .offset(offset)
+            sa.select(File).order_by(File.created_at.desc()).limit(limit).offset(offset)
         )
         with self._sessions() as session:
             return list(session.scalars(query))
 
-    def update_file(
-        self, id: uuid.UUID, **changes: Unpack[FileChanges]
-    ) -> FileEntry | None:
+    def update_file(self, id: uuid.UUID, **changes: Unpack[FileChanges]) -> File | None:
         """Changes the given fields of a file.
 
         Args:
@@ -137,7 +132,7 @@ class DB:
 
     def update_files(
         self, ids: Iterable[uuid.UUID], **changes: Unpack[FileChanges]
-    ) -> list[FileEntry]:
+    ) -> list[File]:
         """Applies the same changes to several files.
 
         Either every file is updated or, on error, none is.
@@ -154,10 +149,10 @@ class DB:
                 same bucket and key.
         """
         query = (
-            sa.update(FileEntry)
-            .where(FileEntry.id.in_(list(ids)))
+            sa.update(File)
+            .where(File.id.in_(list(ids)))
             .values(**changes)
-            .returning(FileEntry)
+            .returning(File)
         )
         with self._sessions.begin() as session:
             return list(session.scalars(query))
@@ -171,7 +166,7 @@ class DB:
         Returns:
             Whether the record existed and was deleted.
         """
-        query = sa.delete(FileEntry).where(FileEntry.id == id).returning(FileEntry.id)
+        query = sa.delete(File).where(File.id == id).returning(File.id)
         with self._sessions.begin() as session:
             return session.scalar(query) is not None
 
@@ -184,10 +179,6 @@ class DB:
         Returns:
             The ids of the deleted records, in no particular order.
         """
-        query = (
-            sa.delete(FileEntry)
-            .where(FileEntry.id.in_(list(ids)))
-            .returning(FileEntry.id)
-        )
+        query = sa.delete(File).where(File.id.in_(list(ids))).returning(File.id)
         with self._sessions.begin() as session:
             return list(session.scalars(query))
