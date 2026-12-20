@@ -9,7 +9,13 @@ from .auth import (
     ProjectWriteDep,
     UserDep,
 )
-from .db import FilesDBDep, OrganizationsDBDep, OrganizationUsersDBDep, UsersDBDep
+from .db import (
+    FilesDBDep,
+    OrganizationsDBDep,
+    OrganizationUsersDBDep,
+    ProjectsDBDep,
+    UsersDBDep,
+)
 from .s3 import S3Dep, S3SignerDep
 
 __all__ = [
@@ -24,6 +30,7 @@ __all__ = [
     "OrganizationsDBDep",
     "ProjectAccessDep",
     "ProjectWriteDep",
+    "ProjectsDBDep",
     "S3Dep",
     "S3SignerDep",
     "UserDep",
