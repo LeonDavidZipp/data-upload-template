@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -16,6 +17,12 @@ def engine(postgres_container: PostgresContainer) -> Generator[sa.Engine]:
         yield engine
     finally:
         engine.dispose()
+
+
+def database_time(engine: sa.Engine) -> datetime:
+    """Returns the time on the database's clock, which timestamp columns use."""
+    with engine.connect() as connection:
+        return connection.execute(sa.select(sa.func.clock_timestamp())).scalar_one()
 
 
 def truncate_all(engine: sa.Engine) -> None:

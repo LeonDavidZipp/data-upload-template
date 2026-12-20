@@ -19,6 +19,7 @@ from data_upload_template.db import (
     User,
     UsersDB,
 )
+from tests._db import database_time
 
 # --- create ---------------------------------------------------------------------------
 
@@ -35,11 +36,14 @@ from data_upload_template.db import (
     ],
 )
 def test_create_stores_organization(
-    organizations_db: OrganizationsDB, name: str, description: str | None
+    organizations_db: OrganizationsDB,
+    fresh_database: sa.Engine,
+    name: str,
+    description: str | None,
 ):
-    before = datetime.now(UTC)
+    before = database_time(fresh_database)
     created = organizations_db.create(name, description)
-    after = datetime.now(UTC)
+    after = database_time(fresh_database)
 
     stored = organizations_db.get(created.id)
 
@@ -49,7 +53,7 @@ def test_create_stores_organization(
         assert organization.name == name
         assert organization.description == description
         assert before <= organization.created_at <= after
-        assert organization.created_at <= organization.updated_at <= after
+        assert organization.updated_at == organization.created_at
 
 
 def test_create_allows_duplicate_names(organizations_db: OrganizationsDB):
@@ -121,16 +125,9 @@ def test_create_with_nonexistent_admin_creates_nothing(
     ],
 )
 def test_update_changes_only_given_fields(
-    organizations_db: OrganizationsDB,
-    fresh_database: sa.Engine,
-    name: str | None,
-    description: str | None,
+    organizations_db: OrganizationsDB, name: str | None, description: str | None
 ):
     initial = organizations_db.create("Acme", "Makes everything")
-    # An update takes the time from the database's clock, creation from Python's.
-    # Backdating keeps a small difference between the two from mattering.
-    created_at = datetime(2026, 1, 1, tzinfo=UTC)
-    _backdate(fresh_database, initial, created_at)
 
     updated = organizations_db.update(initial.id, name=name, description=description)
     stored = organizations_db.get(initial.id)
@@ -143,11 +140,11 @@ def test_update_changes_only_given_fields(
         assert organization.description == (
             "Makes everything" if description is None else description
         )
-        assert organization.created_at == created_at
+        assert organization.created_at == initial.created_at
         if name is None and description is None:
-            assert organization.updated_at == created_at
+            assert organization.updated_at == initial.updated_at
         else:
-            assert organization.updated_at > created_at
+            assert organization.updated_at > initial.updated_at
 
 
 def test_update_leaves_other_organizations_alone(organizations_db: OrganizationsDB):
@@ -224,14 +221,11 @@ def test_get_nonexistent_returns_none(organizations_db: OrganizationsDB):
 )
 def test_list_pages_newest_first(
     organizations_db: OrganizationsDB,
-    fresh_database: sa.Engine,
     limit: int | None,
     offset: int,
     expected: list[int],
 ):
     created = _create(organizations_db, 5)
-    for day, organization in enumerate(created, start=1):
-        _backdate(fresh_database, organization, datetime(2026, 1, day, tzinfo=UTC))
 
     page = organizations_db.list(limit=limit, offset=offset)
 
@@ -243,8 +237,9 @@ def test_list_orders_same_creation_time_by_id(
     organizations_db: OrganizationsDB, fresh_database: sa.Engine
 ):
     created = _create(organizations_db, 5)
-    for organization in created:
-        _backdate(fresh_database, organization, datetime(2026, 1, 1, tzinfo=UTC))
+    same_time = datetime(2026, 1, 1, tzinfo=UTC)
+    with Session(fresh_database) as session, session.begin():
+        session.execute(sa.update(Organization).values(created_at=same_time))
 
     page = organizations_db.list()
 
@@ -348,16 +343,6 @@ def _create_project(engine: sa.Engine, organization: Organization) -> uuid.UUID:
     with Session(engine) as session, session.begin():
         session.add(project)
     return project_id
-
-
-def _backdate(engine: sa.Engine, organization: Organization, to: datetime) -> None:
-    """Sets when an organization was created and last updated."""
-    with Session(engine) as session, session.begin():
-        session.execute(
-            sa.update(Organization)
-            .where(Organization.id == organization.id)
-            .values(created_at=to, updated_at=to)
-        )
 
 
 def _count(

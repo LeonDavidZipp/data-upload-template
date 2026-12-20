@@ -1,19 +1,20 @@
 import uuid
-from datetime import UTC, datetime
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from data_upload_template.db import CurrentUser, UsersDB
 from data_upload_template.db.models import User
+from tests._db import database_time
 
 
-def test_upsert_creates_new_user(users_db: UsersDB):
+def test_upsert_creates_new_user(users_db: UsersDB, fresh_database: sa.Engine):
     assert users_db.list().total == 0
 
-    before = datetime.now(UTC)
+    before = database_time(fresh_database)
     actual = _upsert(users_db, 1)[0]
-    after = datetime.now(UTC)
+    after = database_time(fresh_database)
 
     assert isinstance(actual.id, uuid.UUID)
     user = _DEFAULT_USER
@@ -22,7 +23,7 @@ def test_upsert_creates_new_user(users_db: UsersDB):
     assert actual.name == user.name
     assert actual.preferred_username == user.preferred_username
     assert before <= actual.created_at <= after
-    assert actual.created_at <= actual.updated_at <= after
+    assert actual.updated_at == actual.created_at
 
     table = users_db.list()
     assert table.total == 1
