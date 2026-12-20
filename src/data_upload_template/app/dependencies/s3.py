@@ -4,11 +4,9 @@ from typing import Annotated
 import boto3
 from botocore.config import Config
 from fastapi import Depends
-from sqlalchemy import create_engine
 
-from ..config import get_settings
-from ..db import DB
-from ..s3 import S3, S3Signer
+from ...config import get_settings
+from ...s3 import S3, S3Signer
 
 
 @cache
@@ -60,21 +58,3 @@ def get_s3_signer() -> S3Signer:
 
 
 S3SignerDep = Annotated[S3Signer, Depends(get_s3_signer)]
-
-
-@cache
-def get_db() -> DB:
-    """Returns the application's shared database interactor, created on first use.
-
-    The engine connects to the Postgres database at the ``database_dsn``
-    setting, checking pooled connections before use so restarts of the
-    database don't surface as request errors.
-
-    Raises:
-        pydantic.ValidationError: If the settings are missing or invalid.
-    """
-    engine = create_engine(str(get_settings().database_dsn), pool_pre_ping=True)
-    return DB(engine)
-
-
-DBDep = Annotated[DB, Depends(get_db)]
