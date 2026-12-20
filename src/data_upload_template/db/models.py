@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
@@ -47,19 +47,19 @@ class UuidMixin(BaseMixin):
     )
 
 
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
 class TimestampMixin(BaseMixin):
+    """Records when a row was created and last updated.
+
+    Both times come from the database's clock, so that they can be compared.
+    They are when the transaction started: rows created in one transaction share
+    the same time.
+    """
+
     created_at: Mapped[datetime] = mapped_column(
-        nullable=False, default=_utc_now, server_default=sa.func.now()
+        nullable=False, server_default=sa.func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        nullable=False,
-        default=_utc_now,
-        server_default=sa.func.now(),
-        onupdate=sa.func.now(),
+        nullable=False, server_default=sa.func.now(), onupdate=sa.func.now()
     )
 
 
