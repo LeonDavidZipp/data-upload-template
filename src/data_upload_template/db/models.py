@@ -4,7 +4,6 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
-import dataframely as dy
 import sqlalchemy as sa
 from sqlalchemy import Enum, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -208,12 +207,3 @@ class File(UuidMixin, TimestampMixin, BaseTable):
     def s3_url(self) -> str:
         """The object's location as an ``s3://bucket/key`` URL."""
         return f"s3://{self.bucket}/{self.key}"
-
-
-class BaseSchema(dy.Schema):
-    """Base class for all schemas, so check_all_in_sync can find them."""
-
-
-class TimestampSchema(BaseSchema):
-    created_at = dy.Datetime(nullable=False)
-    updated_at = dy.Datetime(nullable=False)

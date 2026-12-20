@@ -1,13 +1,17 @@
 from .db import DB, FileChanges
 from .models import (
     BaseMixin,
-    BaseSchema,
     BaseTable,
-    FileEntry,
+    File,
+    Organization,
+    OrganizationRole,
+    OrganizationUser,
+    Project,
     TimestampMixin,
-    TimestampSchema,
+    User,
     UuidMixin,
 )
+from .schemas import BaseSchema, TimestampSchema
 from .validation import validate_against_schema
 
 __all__ = [
@@ -15,10 +19,15 @@ __all__ = [
     "BaseMixin",
     "BaseSchema",
     "BaseTable",
+    "File",
     "FileChanges",
-    "FileEntry",
+    "Organization",
+    "OrganizationRole",
+    "OrganizationUser",
+    "Project",
     "TimestampMixin",
     "TimestampSchema",
+    "User",
     "UuidMixin",
     "validate_against_schema",
 ]
