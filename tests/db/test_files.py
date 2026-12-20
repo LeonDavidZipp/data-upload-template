@@ -10,7 +10,6 @@ from data_upload_template.db import File, FilesDB, Organization, OrganizationsDB
 from tests._db import database_time
 from tests.db._helpers import PAGES, create_project
 
-_BUCKET = "bucket"
 _KEY = "data.csv"
 
 
@@ -31,9 +30,7 @@ def second_project_id(
 def _create_files(files_db: FilesDB, project_id: uuid.UUID, n: int) -> list[File]:
     """Creates ``n`` files one after the other, so the last is the newest."""
     return [
-        files_db.create(
-            project_id, bucket=_BUCKET, key=f"{uuid.uuid4()}.csv", size_bytes=1
-        )
+        files_db.create(project_id, key=f"{uuid.uuid4()}.csv", size_bytes=1)
         for _ in range(n)
     ]
 
@@ -48,7 +45,6 @@ def _ids(files: list[File]) -> list[uuid.UUID]:
 def test_create_stores_file(
     files_db: FilesDB, project_id: uuid.UUID, fresh_database: sa.Engine
 ):
-    bucket = "bucket"
     key = "folder/data.csv"
     size_bytes = 123
     filename = "data.csv"
@@ -57,7 +53,6 @@ def test_create_stores_file(
     before = database_time(fresh_database)
     created = files_db.create(
         project_id,
-        bucket=bucket,
         key=key,
         size_bytes=size_bytes,
         filename=filename,
@@ -68,9 +63,7 @@ def test_create_stores_file(
     stored = files_db.get(created.id)
     assert stored is not None
     assert stored.project_id == project_id
-    assert stored.bucket == bucket
     assert stored.key == key
-    assert stored.s3_url == f"s3://{bucket}/{key}"
     assert stored.size_bytes == size_bytes
     assert stored.filename == filename
     assert stored.content_type == content_type
@@ -79,7 +72,7 @@ def test_create_stores_file(
 
 
 def test_create_without_optional_fields(files_db: FilesDB, project_id: uuid.UUID):
-    created = files_db.create(project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
+    created = files_db.create(project_id, key=_KEY, size_bytes=1)
 
     stored = files_db.get(created.id)
     assert stored is not None
@@ -89,12 +82,12 @@ def test_create_without_optional_fields(files_db: FilesDB, project_id: uuid.UUID
 
 @pytest.mark.parametrize(
     ("field", "max_length"),
-    [("bucket", 63), ("key", 1024), ("filename", 255), ("content_type", 255)],
+    [("key", 1024), ("filename", 255), ("content_type", 255)],
 )
 def test_create_limits_text_length(
     files_db: FilesDB, project_id: uuid.UUID, field: str, max_length: int
 ):
-    values = {"bucket": _BUCKET, "key": _KEY}
+    values = {"key": _KEY}
 
     files_db.create(project_id, **values | {field: "x" * max_length}, size_bytes=1)
     with pytest.raises(DataError):
@@ -105,27 +98,18 @@ def test_create_limits_text_length(
 
 def test_create_in_nonexistent_project_raises(files_db: FilesDB):
     with pytest.raises(IntegrityError):
-        files_db.create(uuid.uuid4(), bucket=_BUCKET, key=_KEY, size_bytes=1)
+        files_db.create(uuid.uuid4(), key=_KEY, size_bytes=1)
 
 
-def test_create_with_taken_bucket_and_key_raises(
+def test_create_with_taken_key_raises(
     files_db: FilesDB, project_id: uuid.UUID, second_project_id: uuid.UUID
 ):
-    files_db.create(project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
+    files_db.create(project_id, key=_KEY, size_bytes=1)
 
     with pytest.raises(IntegrityError):
-        files_db.create(project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
+        files_db.create(project_id, key=_KEY, size_bytes=1)
     with pytest.raises(IntegrityError):
-        files_db.create(second_project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
-
-
-def test_create_allows_same_key_in_another_bucket(
-    files_db: FilesDB, project_id: uuid.UUID
-):
-    files_db.create(project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
-    files_db.create(project_id, bucket="other-bucket", key=_KEY, size_bytes=1)
-
-    assert files_db.list_project(project_id).total == 2
+        files_db.create(second_project_id, key=_KEY, size_bytes=1)
 
 
 # --- create_many ----------------------------------------------------------------------
@@ -133,7 +117,7 @@ def test_create_allows_same_key_in_another_bucket(
 
 def test_create_many_returns_files_in_order(files_db: FilesDB, project_id: uuid.UUID):
     keys = ["b.csv", "a.csv", "c.csv"]
-    files = [File(bucket=_BUCKET, key=key, size_bytes=1) for key in keys]
+    files = [File(key=key, size_bytes=1) for key in keys]
 
     created = files_db.create_many(project_id, files)
 
@@ -149,9 +133,9 @@ def test_create_many_without_files(files_db: FilesDB, project_id: uuid.UUID):
 def test_create_many_creates_nothing_if_one_file_is_taken(
     files_db: FilesDB, project_id: uuid.UUID
 ):
-    existing = files_db.create(project_id, bucket=_BUCKET, key=_KEY, size_bytes=1)
-    new = File(bucket=_BUCKET, key="new.csv", size_bytes=1)
-    taken = File(bucket=_BUCKET, key=_KEY, size_bytes=1)
+    existing = files_db.create(project_id, key=_KEY, size_bytes=1)
+    new = File(key="new.csv", size_bytes=1)
+    taken = File(key=_KEY, size_bytes=1)
 
     with pytest.raises(IntegrityError):
         files_db.create_many(project_id, [new, taken])

@@ -1,8 +1,8 @@
 """initial migration
 
-Revision ID: 3ed0395d238c
+Revision ID: 52e736ff5726
 Revises:
-Create Date: 2026-12-20 17:27:24.995573
+Create Date: 2026-12-20 18:10:36.266741
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "3ed0395d238c"
+revision: str = "52e736ff5726"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -152,7 +152,6 @@ def upgrade() -> None:
     op.create_table(
         "files",
         sa.Column("project_id", sa.UUID(), nullable=False),
-        sa.Column("bucket", sa.String(length=63), nullable=False),
         sa.Column("key", sa.String(length=1024), nullable=False),
         sa.Column("filename", sa.String(length=255), nullable=True),
         sa.Column("content_type", sa.String(length=255), nullable=True),
@@ -179,7 +178,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_files")),
-        sa.UniqueConstraint("bucket", "key", name=op.f("uq_files_bucket_key")),
+        sa.UniqueConstraint("key", name=op.f("uq_files_key")),
     )
     op.create_index(op.f("ix_files_project_id"), "files", ["project_id"], unique=False)
     # ### end Alembic commands ###

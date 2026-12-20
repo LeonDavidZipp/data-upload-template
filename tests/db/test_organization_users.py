@@ -621,7 +621,7 @@ def test_file_access(
     fresh_database: sa.Engine,
 ):
     project_id = create_project(fresh_database, organization)
-    file = files_db.create(project_id, bucket="bucket", key="data.csv", size_bytes=1)
+    file = files_db.create(project_id, key="data.csv", size_bytes=1)
     _add(organization_users_db, user, organization, WRITE)
     _add(organization_users_db, other_user, other_organization, ADMIN)
 
@@ -642,7 +642,7 @@ def test_access_to_nonexistent_project_or_file_is_denied(
 ):
     # The user has access to a project and a file, just not to the ones asked for.
     project_id = create_project(fresh_database, organization)
-    files_db.create(project_id, bucket="bucket", key="data.csv", size_bytes=1)
+    files_db.create(project_id, key="data.csv", size_bytes=1)
     _add(organization_users_db, user, organization, ADMIN)
 
     db = organization_users_db

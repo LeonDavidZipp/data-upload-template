@@ -17,7 +17,6 @@ class FilesDB(BaseDB):
         self,
         project_id: uuid.UUID,
         *,
-        bucket: str,
         key: str,
         size_bytes: int,
         filename: str | None = None,
@@ -27,7 +26,6 @@ class FilesDB(BaseDB):
 
         Args:
             project_id: The project the file belongs to.
-            bucket: The S3 bucket holding the object.
             key: The object's key within the bucket.
             size_bytes: The object's size in bytes.
             filename: The file's original name, as uploaded.
@@ -38,10 +36,9 @@ class FilesDB(BaseDB):
 
         Raises:
             sqlalchemy.exc.IntegrityError: If the project does not exist, or a
-                file with the same bucket and key is already recorded.
+                file with the same key is already recorded.
         """
         stored = File(
-            bucket=bucket,
             key=key,
             size_bytes=size_bytes,
             filename=filename,
@@ -64,7 +61,7 @@ class FilesDB(BaseDB):
 
         Raises:
             sqlalchemy.exc.IntegrityError: If the project does not exist, or a
-                file with the same bucket and key is already recorded.
+                file with the same key is already recorded.
         """
         files = list(files)
         for stored in files:

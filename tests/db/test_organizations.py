@@ -290,9 +290,7 @@ def test_delete_removes_everything_in_the_organization(
     other = organizations_db.create("Other", admin_id=user.id)
     for organization in (target, other):
         project_id = create_project(fresh_database, organization)
-        files_db.create(
-            project_id, bucket="bucket", key=str(organization.id), size_bytes=1
-        )
+        files_db.create(project_id, key=str(organization.id), size_bytes=1)
 
     organizations_db.delete(target.id)
 

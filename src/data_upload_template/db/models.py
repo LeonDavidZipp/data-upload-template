@@ -180,14 +180,12 @@ class Project(UuidMixin, TimestampMixin, BaseTable):
 class File(UuidMixin, TimestampMixin, BaseTable):
     """A file uploaded to a project and stored in S3.
 
-    The object's location is kept as bucket and key; :attr:`s3_url` combines
-    them.
+    Only the object's key is kept: all files are in the application's one bucket.
 
     Attributes:
         id: The file's unique identifier.
         project_id: The project this file belongs to.
-        bucket: The S3 bucket holding the object.
-        key: The object's key within the bucket.
+        key: The object's key within the bucket; unique.
         filename: The file's original name, as uploaded.
         content_type: The file's media type, for example ``"image/jpeg"``.
         size_bytes: The object's size in bytes.
@@ -195,20 +193,13 @@ class File(UuidMixin, TimestampMixin, BaseTable):
     """
 
     __tablename__ = "files"
-    __table_args__ = (sa.UniqueConstraint("bucket", "key"),)
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
-    bucket: Mapped[str] = mapped_column(String(63))
-    key: Mapped[str] = mapped_column(String(1024))
+    key: Mapped[str] = mapped_column(String(1024), unique=True)
     filename: Mapped[str | None] = mapped_column(String(255))
     content_type: Mapped[str | None] = mapped_column(String(255))
     size_bytes: Mapped[int]
 
     project: Mapped[Project] = relationship(back_populates="files")
-
-    @property
-    def s3_url(self) -> str:
-        """The object's location as an ``s3://bucket/key`` URL."""
-        return f"s3://{self.bucket}/{self.key}"
