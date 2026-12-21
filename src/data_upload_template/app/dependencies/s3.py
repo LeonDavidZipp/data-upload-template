@@ -46,7 +46,7 @@ def _create_client(endpoint_url: AnyHttpUrl) -> "S3Client":
     standard lookup (environment, ~/.aws, instance role).
     """
     return boto3.client(  # pyright: ignore[reportUnknownMemberType]
-        "s3",
+        "s3",  # pyright: ignore[reportUnknownMemberType]
         endpoint_url=str(endpoint_url),
         region_name=get_settings().s3_region,
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),

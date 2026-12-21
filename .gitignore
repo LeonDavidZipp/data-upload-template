@@ -6,6 +6,10 @@
 **/.ruff_cache
 **/.hypothesis
 
+# vscode
+**/.DS_Store
+**/.vscode
+
 # sensitive files
 .env
 .env.*
