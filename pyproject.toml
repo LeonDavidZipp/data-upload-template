@@ -55,6 +55,7 @@ pyjwt = ">=2.15.1,<3"
 cryptography = ">=51.0.1,<52"
 
 [tool.pixi.feature.dev.tasks]
+rename = { cmd = "python scripts/rename.py", description = "Give a new project its own name, once: pixi run rename invoices" }
 erd = { cmd = "paracelsus inject README.md data_upload_template.db.models:BaseTable --format mermaid", description = "Update the database diagram in README.md from the SQLAlchemy models" }
 erd-check = { cmd = "paracelsus inject README.md data_upload_template.db.models:BaseTable --format mermaid --check", description = "Fail if the diagram in README.md is out of date (for CI)" }
 erd-print = { cmd = "paracelsus graph data_upload_template.db.models:BaseTable --format mermaid", description = "Print the database diagram as Mermaid" }
