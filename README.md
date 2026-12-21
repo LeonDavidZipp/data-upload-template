@@ -16,9 +16,14 @@ This builds and starts the whole stack:
 |---|---|---|
 | API documentation | http://localhost:8000/docs | |
 | Keycloak | http://localhost:8080 | `admin` / `admin` |
+| Mailpit (catches all mail) | http://localhost:8025 | |
 | RustFS console (S3 storage) | http://localhost:9001 | `rustfsadmin` / `rustfsadmin` |
 
 The Keycloak realm comes with two test users, `alice` and `bob`, whose passwords are their names. All these credentials are for local development only.
+
+To call the API from its documentation page, choose "Authorize" there and sign in. New users can register on the same sign-in page; the mail to verify their address arrives in Mailpit, and they choose a password after following its link. The API rejects users whose address is not verified.
+
+The realm in `keycloak/config.json` is only imported on the first start. Later changes to it have to be made in Keycloak's admin console too.
 
 Stop the stack with `pixi run down`; its data is kept.
 
@@ -31,6 +36,22 @@ pixi run python -m data_upload_template.main
 ```
 
 The settings are explained in `.env.example` and in `src/data_upload_template/config.py`. Pending database migrations are applied when the API starts.
+
+### Running it on a server
+
+`compose.prod.yaml` puts [Caddy](https://caddyserver.com) in front of the stack. It gets the TLS certificates, and is the only service reachable from outside:
+
+| Address | Service |
+|---|---|
+| `https://api.DOMAIN` | API |
+| `https://auth.DOMAIN` | Keycloak |
+| `https://s3.DOMAIN` | S3 storage |
+
+1. Point the three names to the server, and open ports 80 and 443.
+2. Copy `.env.prod.example` to `.env.prod` and fill it in. You need a mail server.
+3. Run `pixi run prod`.
+
+The test users are disabled there, and mail goes to the real mail server instead of Mailpit. Set up backups of the Docker volumes yourself.
 
 ## How an upload works
 
@@ -66,14 +87,18 @@ flowchart LR
   api["API<br>(FastAPI)"]
   postgres[("Postgres")]
   s3[("S3 storage")]
+  mail["Mail server<br>(Mailpit locally)"]
 
   client -->|"signs in, gets a token"| keycloak
   client -->|"requests with the token"| api
+  keycloak -->|"sends links to verify addresses"| mail
   api -->|"fetches keys to verify tokens"| keycloak
   api -->|"stores users, organizations,<br>projects and file records"| postgres
   api -->|"checks, copies and deletes files"| s3
   client <-->|"uploads and downloads files directly,<br>with forms and links signed by the API"| s3
 ```
+
+In production, the client reaches Keycloak, the API and S3 through Caddy, which handles TLS.
 
 Files never pass through the API on their way to or from the client. The API only reads an upload from S3 to check it.
 
