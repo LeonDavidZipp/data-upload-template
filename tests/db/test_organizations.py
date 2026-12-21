@@ -9,10 +9,10 @@ from data_upload_template.db import (
     File,
     FilesDB,
     Organization,
+    OrganizationMember,
     OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
-    OrganizationUser,
     Project,
     User,
     UsersDB,
@@ -98,7 +98,7 @@ def test_create_without_admin_adds_no_members(
 
     organizations_db.create("Acme")
 
-    assert _count(fresh_database, OrganizationUser) == 0
+    assert _count(fresh_database, OrganizationMember) == 0
 
 
 def test_create_with_nonexistent_admin_creates_nothing(
@@ -216,10 +216,10 @@ def test_delete_removes_everything_in_the_organization(
     organizations_db.delete(target.id)
 
     # What belongs to the other organization stays, and so does the user.
-    for model in (OrganizationUser, Project, File):
+    for model in (OrganizationMember, Project, File):
         assert _count(fresh_database, model) == 1, model.__name__
     with Session(fresh_database) as session:
-        assert session.scalar(sa.select(OrganizationUser.organization_id)) == other.id
+        assert session.scalar(sa.select(OrganizationMember.organization_id)) == other.id
         assert session.scalar(sa.select(Project.organization_id)) == other.id
         assert session.scalar(sa.select(File.key)) == str(other.id)
     assert users_db.get(user.id) is not None
@@ -237,7 +237,7 @@ def _create(organizations_db: OrganizationsDB, n: int) -> tuple[Organization, ..
 
 
 def _count(
-    engine: sa.Engine, model: type[OrganizationUser] | type[Project] | type[File]
+    engine: sa.Engine, model: type[OrganizationMember] | type[Project] | type[File]
 ) -> int:
     with Session(engine) as session:
         return session.scalar(sa.select(sa.func.count()).select_from(model)) or 0

@@ -90,7 +90,7 @@ class User(UuidMixin, TimestampMixin, BaseTable):
         name: The user's full name, if Keycloak has one.
         preferred_username: The user's Keycloak username, if set.
         organizations: The organizations the user belongs to; add and remove
-            members through :class:`OrganizationUser`.
+            members through :class:`OrganizationMember`.
     """
 
     __tablename__ = "users"
@@ -101,7 +101,7 @@ class User(UuidMixin, TimestampMixin, BaseTable):
     preferred_username: Mapped[str | None] = mapped_column(String(255))
 
     organizations: Mapped[list[Organization]] = relationship(
-        secondary="organization_users", viewonly=True, order_by="Organization.name"
+        secondary="organization_members", viewonly=True, order_by="Organization.name"
     )
 
 
@@ -129,7 +129,7 @@ class Organization(UuidMixin, TimestampMixin, BaseTable):
         passive_deletes=True,
     )
     users: Mapped[list[User]] = relationship(
-        secondary="organization_users", viewonly=True, order_by="User.email"
+        secondary="organization_members", viewonly=True, order_by="User.email"
     )
 
 
@@ -154,7 +154,7 @@ class OrganizationRole(StrEnum):
     ADMIN = "admin"
 
 
-class OrganizationUser(TimestampMixin, BaseTable):
+class OrganizationMember(TimestampMixin, BaseTable):
     """Makes a user a member of an organization, one row per user and organization.
 
     Deleting the user or the organization deletes the row, and so ends the
@@ -166,7 +166,7 @@ class OrganizationUser(TimestampMixin, BaseTable):
         created_at: When the user joined.
     """
 
-    __tablename__ = "organization_users"
+    __tablename__ = "organization_members"
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
@@ -185,8 +185,8 @@ class OrganizationUser(TimestampMixin, BaseTable):
     )
 
 
-class OrganizationUserRead(BaseRead):
-    """Every column of :class:`OrganizationUser`."""
+class OrganizationMemberRead(BaseRead):
+    """Every column of :class:`OrganizationMember`."""
 
     organization_id: uuid.UUID
     user_id: uuid.UUID

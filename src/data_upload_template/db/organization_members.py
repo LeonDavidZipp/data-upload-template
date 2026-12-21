@@ -10,8 +10,8 @@ from .base import BaseDB
 from .models import (
     File,
     Organization,
+    OrganizationMember,
     OrganizationRole,
-    OrganizationUser,
     Project,
     User,
 )
@@ -76,7 +76,7 @@ class OrganizationMembersDB(BaseDB):
         user_id: uuid.UUID,
         organization_id: uuid.UUID,
         role: OrganizationRole = OrganizationRole.READ,
-    ) -> OrganizationUser:
+    ) -> OrganizationMember:
         """Makes a user a member of an organization.
 
         Args:
@@ -92,7 +92,7 @@ class OrganizationMembersDB(BaseDB):
                 the user or organization does not exist.
         """
         with self._sessions.begin() as session:
-            membership = OrganizationUser(
+            membership = OrganizationMember(
                 user_id=user_id, organization_id=organization_id, role=role
             )
             session.add(membership)
@@ -111,7 +111,7 @@ class OrganizationMembersDB(BaseDB):
             The role, or ``None`` if the user is not a member.
         """
         with self._sessions() as session:
-            membership = session.get(OrganizationUser, (organization_id, user_id))
+            membership = session.get(OrganizationMember, (organization_id, user_id))
             return None if membership is None else membership.role
 
     def get_member(
@@ -127,8 +127,8 @@ class OrganizationMembersDB(BaseDB):
             The member, or ``None`` if the user is not a member.
         """
         query = (
-            select(User, OrganizationUser.role, OrganizationUser.created_at)
-            .join(OrganizationUser, OrganizationUser.user_id == User.id)
+            select(User, OrganizationMember.role, OrganizationMember.created_at)
+            .join(OrganizationMember, OrganizationMember.user_id == User.id)
             .where(*_membership(user_id=user_id, organization_id=organization_id))
         )
         with self._sessions() as session:
@@ -140,7 +140,7 @@ class OrganizationMembersDB(BaseDB):
 
     def update_member(
         self, *, user_id: uuid.UUID, organization_id: uuid.UUID, role: OrganizationRole
-    ) -> OrganizationUser | None:
+    ) -> OrganizationMember | None:
         """Changes the role of a member who is not an admin, possibly to admin.
 
         Use :meth:`demote` for admins.
@@ -155,17 +155,17 @@ class OrganizationMembersDB(BaseDB):
             is an admin.
         """
         return self._update(
-            OrganizationUser,
+            OrganizationMember,
             [
                 *_membership(user_id=user_id, organization_id=organization_id),
-                OrganizationUser.role != OrganizationRole.ADMIN,
+                OrganizationMember.role != OrganizationRole.ADMIN,
             ],
             {"role": role},
         )
 
     def demote(
         self, *, user_id: uuid.UUID, organization_id: uuid.UUID, role: OrganizationRole
-    ) -> OrganizationUser | None:
+    ) -> OrganizationMember | None:
         """Gives an admin a lesser role, unless they are the last admin.
 
         Args:
@@ -183,12 +183,12 @@ class OrganizationMembersDB(BaseDB):
         if role == OrganizationRole.ADMIN:
             raise ValueError("demote needs a role below admin")
         statement = (
-            update(OrganizationUser)
+            update(OrganizationMember)
             .where(
                 *_admin_with_another(user_id=user_id, organization_id=organization_id)
             )
             .values(role=role)
-            .returning(OrganizationUser)
+            .returning(OrganizationMember)
         )
         with self._sessions.begin() as session:
             _lock_organization(session, organization_id)
@@ -209,9 +209,9 @@ class OrganizationMembersDB(BaseDB):
             not exist.
         """
         query = (
-            select(User, OrganizationUser.role, OrganizationUser.created_at)
-            .join(OrganizationUser, OrganizationUser.user_id == User.id)
-            .where(OrganizationUser.organization_id == organization_id)
+            select(User, OrganizationMember.role, OrganizationMember.created_at)
+            .join(OrganizationMember, OrganizationMember.user_id == User.id)
+            .where(OrganizationMember.organization_id == organization_id)
             .order_by(User.email, User.id)
             .limit(limit)
             .offset(offset)
@@ -236,10 +236,10 @@ class OrganizationMembersDB(BaseDB):
             or is an admin.
         """
         return self._delete(
-            OrganizationUser,
+            OrganizationMember,
             [
                 *_membership(user_id=user_id, organization_id=organization_id),
-                OrganizationUser.role != OrganizationRole.ADMIN,
+                OrganizationMember.role != OrganizationRole.ADMIN,
             ],
         )
 
@@ -254,7 +254,7 @@ class OrganizationMembersDB(BaseDB):
             Whether the admin was deleted: ``False`` if the user is not an
             admin of the organization or is its only one.
         """
-        statement = delete(OrganizationUser).where(
+        statement = delete(OrganizationMember).where(
             *_admin_with_another(user_id=user_id, organization_id=organization_id)
         )
         with self._sessions.begin() as session:
@@ -277,7 +277,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = (
             _user_organizations()
-            .where(OrganizationUser.user_id == user_id)
+            .where(OrganizationMember.user_id == user_id)
             .order_by(Organization.name, Organization.id)
             .limit(limit)
             .offset(offset)
@@ -305,12 +305,12 @@ class OrganizationMembersDB(BaseDB):
             ``None`` where they are not a member.
         """
         query = (
-            select(Organization, OrganizationUser.role, OrganizationUser.created_at)
+            select(Organization, OrganizationMember.role, OrganizationMember.created_at)
             .outerjoin(
-                OrganizationUser,
+                OrganizationMember,
                 and_(
-                    OrganizationUser.organization_id == Organization.id,
-                    OrganizationUser.user_id == user_id,
+                    OrganizationMember.organization_id == Organization.id,
+                    OrganizationMember.user_id == user_id,
                 ),
             )
             .order_by(Organization.name, Organization.id)
@@ -362,9 +362,11 @@ class OrganizationMembersDB(BaseDB):
             does not exist.
         """
         query = (
-            select(OrganizationUser.role)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
-            .where(OrganizationUser.user_id == user_id, Project.id == project_id)
+            select(OrganizationMember.role)
+            .join(
+                Project, Project.organization_id == OrganizationMember.organization_id
+            )
+            .where(OrganizationMember.user_id == user_id, Project.id == project_id)
         )
         with self._sessions() as session:
             return session.scalar(query)
@@ -383,10 +385,12 @@ class OrganizationMembersDB(BaseDB):
             not exist.
         """
         query = (
-            select(OrganizationUser.role)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            select(OrganizationMember.role)
+            .join(
+                Project, Project.organization_id == OrganizationMember.organization_id
+            )
             .join(File, File.project_id == Project.id)
-            .where(OrganizationUser.user_id == user_id, File.id == file_id)
+            .where(OrganizationMember.user_id == user_id, File.id == file_id)
         )
         with self._sessions() as session:
             return session.scalar(query)
@@ -401,10 +405,10 @@ class OrganizationMembersDB(BaseDB):
             organization_id: The organization's id.
         """
         query = select(
-            select(OrganizationUser)
+            select(OrganizationMember)
             .where(
-                OrganizationUser.user_id == user_id,
-                OrganizationUser.organization_id == organization_id,
+                OrganizationMember.user_id == user_id,
+                OrganizationMember.organization_id == organization_id,
             )
             .exists()
         )
@@ -423,9 +427,11 @@ class OrganizationMembersDB(BaseDB):
             ``False`` if the project does not exist.
         """
         query = select(
-            select(OrganizationUser)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
-            .where(OrganizationUser.user_id == user_id, Project.id == project_id)
+            select(OrganizationMember)
+            .join(
+                Project, Project.organization_id == OrganizationMember.organization_id
+            )
+            .where(OrganizationMember.user_id == user_id, Project.id == project_id)
             .exists()
         )
         with self._sessions() as session:
@@ -443,10 +449,12 @@ class OrganizationMembersDB(BaseDB):
             in any role; ``False`` if the file does not exist.
         """
         query = select(
-            select(OrganizationUser)
-            .join(Project, Project.organization_id == OrganizationUser.organization_id)
+            select(OrganizationMember)
+            .join(
+                Project, Project.organization_id == OrganizationMember.organization_id
+            )
             .join(File, File.project_id == Project.id)
-            .where(OrganizationUser.user_id == user_id, File.id == file_id)
+            .where(OrganizationMember.user_id == user_id, File.id == file_id)
             .exists()
         )
         with self._sessions() as session:
@@ -456,15 +464,15 @@ class OrganizationMembersDB(BaseDB):
 def _user_organizations() -> Select[Organization, OrganizationRole, datetime]:
     """Organizations joined with their memberships, before filtering."""
     return select(
-        Organization, OrganizationUser.role, OrganizationUser.created_at
-    ).join(OrganizationUser, OrganizationUser.organization_id == Organization.id)
+        Organization, OrganizationMember.role, OrganizationMember.created_at
+    ).join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
 
 
 def _admin_with_another(
     *, user_id: uuid.UUID, organization_id: uuid.UUID
 ) -> list[ColumnElement[bool]]:
     """Conditions matching an admin's membership while another admin remains."""
-    other = aliased(OrganizationUser)
+    other = aliased(OrganizationMember)
     another_admin = (
         select(other)
         .where(
@@ -476,7 +484,7 @@ def _admin_with_another(
     )
     return [
         *_membership(user_id=user_id, organization_id=organization_id),
-        OrganizationUser.role == OrganizationRole.ADMIN,
+        OrganizationMember.role == OrganizationRole.ADMIN,
         another_admin,
     ]
 
@@ -500,6 +508,6 @@ def _membership(
 ) -> list[ColumnElement[bool]]:
     """Conditions matching one user's membership of one organization."""
     return [
-        OrganizationUser.user_id == user_id,
-        OrganizationUser.organization_id == organization_id,
+        OrganizationMember.user_id == user_id,
+        OrganizationMember.organization_id == organization_id,
     ]

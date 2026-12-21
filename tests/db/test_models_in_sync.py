@@ -11,7 +11,7 @@ from data_upload_template.db import (
     BaseTable,
     File,
     Organization,
-    OrganizationUser,
+    OrganizationMember,
     Project,
     TimestampMixin,
     TimestampSchema,
@@ -138,7 +138,7 @@ _WITHOUT_COUNTERPART: set[TableOrMixin | type[dy.Schema]] = {
     # Written by the app itself, never uploaded as rows.
     File,
     Organization,
-    OrganizationUser,
+    OrganizationMember,
     Project,
     User,
     UuidMixin,  # The id is generated, so uploads never contain it.

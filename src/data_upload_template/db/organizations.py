@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import select
 
 from .base import BaseDB, Page, given
-from .models import Organization, OrganizationRole, OrganizationUser
+from .models import Organization, OrganizationMember, OrganizationRole
 
 
 class OrganizationsDB(BaseDB):
@@ -37,7 +37,7 @@ class OrganizationsDB(BaseDB):
             session.add(organization)
             if admin_id is not None:
                 session.add(
-                    OrganizationUser(
+                    OrganizationMember(
                         organization_id=organization.id,
                         user_id=admin_id,
                         role=OrganizationRole.ADMIN,
