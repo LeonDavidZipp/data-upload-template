@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from .base import BaseDB, Page
 from .models import File, Project
@@ -173,17 +173,26 @@ class FilesDB(BaseDB):
         """
         return self._delete(File, [File.id == id])
 
-    def delete_many(self, ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
-        """Deletes several stored file records in one statement.
+    def delete_many(
+        self, project_id: uuid.UUID, ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, str]:
+        """Deletes several of a project's file records in one statement.
 
-        The files themselves stay in S3; delete them there separately, for
-        example only those whose ids are returned.
+        The files themselves stay in S3; delete them there separately, using the
+        returned keys.
 
         Args:
-            file_ids: The files' ids. Ids that do not exist are ignored.
+            project_id: The project the files belong to.
+            ids: The files' ids. Ids that do not exist or belong to another
+                project are ignored.
 
         Returns:
-            The ids of the file records that existed and were deleted, in no
-            particular order.
+            The S3 key of each deleted file, by the file's id.
         """
-        return self._delete_many(File, [File.id.in_(ids)], File.id)
+        query = (
+            delete(File)
+            .where(File.project_id == project_id, File.id.in_(ids))
+            .returning(File.id, File.key)
+        )
+        with self._sessions.begin() as session:
+            return {id: key for id, key in session.execute(query)}

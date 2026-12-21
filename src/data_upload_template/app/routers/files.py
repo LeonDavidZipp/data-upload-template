@@ -1,7 +1,7 @@
 import uuid
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, status
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from ...config import get_settings
@@ -10,6 +10,8 @@ from ...s3 import PresignedUpload, S3ObjectChangedError, S3ObjectNotFoundError
 from ..dependencies import (
     FileAccessDep,
     FilesDBDep,
+    FileWriteDep,
+    ProjectAccessDep,
     ProjectWriteDep,
     S3Dep,
     S3SignerDep,
@@ -21,6 +23,7 @@ from ..exceptions import (
     UploadNotFoundError,
 )
 from ..uploads import FileClaim, check_claim, check_content, new_upload_key, stored_key
+from ._shared import Limit, Offset
 
 file_router = APIRouter()
 
@@ -128,3 +131,68 @@ def get_download_url(
         raise FileNotFoundError(file_id)
     url = signer.presign_download_url(file.key)
     return GetDownloadUrlResponse(url=url)
+
+
+@file_router.get("/projects/{project_id}/files")
+def list_files(
+    project_id: uuid.UUID,
+    files_db: FilesDBDep,
+    _: ProjectAccessDep,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[FileRead]:
+    """Lists a project's files, newest first, for members of its organization."""
+    files = files_db.list_project(project_id, limit=limit, offset=offset)
+    return [FileRead.model_validate(file) for file in files.items]
+
+
+@file_router.get("/files/{file_id}")
+def get_file(file_id: uuid.UUID, files_db: FilesDBDep, _: FileAccessDep) -> FileRead:
+    """Returns what is known about one file, for members of its organization."""
+    file = files_db.get(file_id)
+    if file is None:
+        raise FileNotFoundError(file_id)
+    return FileRead.model_validate(file)
+
+
+@file_router.delete("/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_file(
+    file_id: uuid.UUID, files_db: FilesDBDep, s3: S3Dep, _: FileWriteDep
+) -> None:
+    """Deletes a file; needs the write or admin role.
+
+    The record goes first: if removing the content from S3 then fails, the request
+    errors but leaves only an unreferenced object, never a record without content.
+    """
+    file = files_db.get(file_id)
+    if file is None or not files_db.delete(file_id):
+        raise FileNotFoundError(file_id)
+    s3.delete(file.key)
+
+
+class DeleteFilesRequest(BaseModel):
+    """Body of a delete-files request."""
+
+    file_ids: list[uuid.UUID] = Field(min_length=1, max_length=1000)
+
+
+@file_router.post("/projects/{project_id}/files/delete")
+def delete_files(
+    project_id: uuid.UUID,
+    body: DeleteFilesRequest,
+    files_db: FilesDBDep,
+    s3: S3Dep,
+    _: ProjectWriteDep,
+) -> list[uuid.UUID]:
+    """Deletes several files of a project; needs the write or admin role.
+
+    Returns the ids of the deleted files. Ids that do not exist or belong to another
+    project are left out, so repeating a request does no harm. This is a POST because
+    many clients and proxies drop the body of a DELETE.
+
+    As in :func:`delete_file`, the records go first.
+    """
+    keys = files_db.delete_many(project_id, body.file_ids)
+    if keys:
+        s3.delete_many(keys.values())
+    return list(keys)
