@@ -29,3 +29,14 @@ def test_get_user_with_taken_email_raises_conflict(users_db: UsersDB):
 
     assert excinfo.value.status_code == status.HTTP_409_CONFLICT
     assert excinfo.value.email == "jane.doe@example.com"
+
+
+def test_get_user_refreshes_profile_of_known_user(users_db: UsersDB):
+    current = _current_user("jane.doe@example.com")
+    new_email = "jane.smith@example.com"
+    first = get_user(current, users_db)
+
+    second = get_user(current.model_copy(update={"email": new_email}), users_db)
+
+    assert second.id == first.id
+    assert second.email == new_email
