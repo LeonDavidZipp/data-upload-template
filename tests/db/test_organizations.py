@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from data_upload_template.db import (
     File,
-    FilesDB,
     Organization,
     OrganizationMember,
     OrganizationMembersDB,
@@ -18,7 +17,6 @@ from data_upload_template.db import (
     UsersDB,
 )
 from tests._db import database_time
-from tests.db._helpers import CONTENT_HASH, SIZE_BYTES, create_project, create_user
 
 # --- create ---------------------------------------------------------------------------
 
@@ -37,11 +35,12 @@ from tests.db._helpers import CONTENT_HASH, SIZE_BYTES, create_project, create_u
 def test_create_stores_organization(
     organizations_db: OrganizationsDB,
     fresh_database: sa.Engine,
+    user_id: uuid.UUID,
     name: str,
     description: str | None,
 ):
     before = database_time(fresh_database)
-    created = organizations_db.create(name, description)
+    created = organizations_db.create(name, description, admin_id=user_id)
     after = database_time(fresh_database)
 
     stored = organizations_db.get(created.id)
@@ -55,9 +54,11 @@ def test_create_stores_organization(
         assert organization.updated_at == organization.created_at
 
 
-def test_create_allows_duplicate_names(organizations_db: OrganizationsDB):
-    first = organizations_db.create("Acme")
-    second = organizations_db.create("Acme")
+def test_create_allows_duplicate_names(
+    organizations_db: OrganizationsDB, user_id: uuid.UUID
+):
+    first = organizations_db.create("Acme", admin_id=user_id)
+    second = organizations_db.create("Acme", admin_id=user_id)
 
     assert first.id != second.id
     all_organizations = organizations_db.list()
@@ -66,39 +67,30 @@ def test_create_allows_duplicate_names(organizations_db: OrganizationsDB):
     assert all_organizations.items[0].name == "Acme"
 
 
-def test_create_with_too_long_name_raises(organizations_db: OrganizationsDB):
+def test_create_with_too_long_name_raises(
+    organizations_db: OrganizationsDB, user_id: uuid.UUID
+):
     with pytest.raises(DataError):
-        organizations_db.create("x" * 256)
+        organizations_db.create("x" * 256, admin_id=user_id)
 
     assert organizations_db.list().total == 0
 
 
-def test_create_with_admin_adds_only_that_member(
+def test_create_adds_only_the_admin_as_member(
     organizations_db: OrganizationsDB,
     organization_members_db: OrganizationMembersDB,
-    users_db: UsersDB,
+    user: User,
+    other_user: User,
 ):
-    admin, other = create_user(users_db, 0), create_user(users_db, 1)
+    organization = organizations_db.create("Acme", admin_id=user.id)
 
-    organization = organizations_db.create("Acme", admin_id=admin.id)
-
-    def role(user: User) -> OrganizationRole | None:
+    def role(member: User) -> OrganizationRole | None:
         return organization_members_db.get_organization_role(
-            user_id=user.id, organization_id=organization.id
+            user_id=member.id, organization_id=organization.id
         )
 
-    assert role(admin) == OrganizationRole.ADMIN
-    assert role(other) is None
-
-
-def test_create_without_admin_adds_no_members(
-    organizations_db: OrganizationsDB, users_db: UsersDB, fresh_database: sa.Engine
-):
-    create_user(users_db, 0)
-
-    organizations_db.create("Acme")
-
-    assert _count(fresh_database, OrganizationMember) == 0
+    assert role(user) == OrganizationRole.ADMIN
+    assert role(other_user) is None
 
 
 def test_create_with_nonexistent_admin_creates_nothing(
@@ -114,64 +106,81 @@ def test_create_with_nonexistent_admin_creates_nothing(
 
 
 @pytest.mark.parametrize(
-    ("name", "description"),
+    "values",
     [
-        (None, None),
-        ("New", None),
-        (None, "New"),
-        ("New", "New"),
-        (None, ""),
+        {"name": "New"},
+        {"description": "New"},
+        {"name": "New", "description": "New"},
+        {"description": ""},
     ],
+    ids=str,
 )
 def test_update_changes_only_given_fields(
-    organizations_db: OrganizationsDB, name: str | None, description: str | None
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    values: dict[str, str],
 ):
-    initial = organizations_db.create("Acme", "Makes everything")
+    initial = {"name": organization.name, "description": organization.description}
 
-    updated = organizations_db.update(initial.id, name=name, description=description)
-    stored = organizations_db.get(initial.id)
+    updated = organizations_db.update(organization.id, **values)
+    stored = organizations_db.get(organization.id)
 
-    assert updated is not None
-    assert stored is not None
-    for organization in (updated, stored):
-        assert organization.id == initial.id
-        assert organization.name == ("Acme" if name is None else name)
-        assert organization.description == (
-            "Makes everything" if description is None else description
-        )
-        assert organization.created_at == initial.created_at
-        if name is None and description is None:
-            assert organization.updated_at == initial.updated_at
-        else:
-            assert organization.updated_at > initial.updated_at
+    for changed in (updated, stored):
+        assert changed is not None
+        assert changed.id == organization.id
+        assert {
+            "name": changed.name,
+            "description": changed.description,
+        } == initial | values
+        assert changed.created_at == organization.created_at
+        assert changed.updated_at > organization.updated_at
 
 
-def test_update_leaves_other_organizations_alone(organizations_db: OrganizationsDB):
-    target, other = _create(organizations_db, 2)
+@pytest.mark.parametrize("values", [{}, {"name": None, "description": None}], ids=str)
+def test_update_without_values_changes_nothing(
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    values: dict[str, None],
+):
+    updated = organizations_db.update(organization.id, **values)
+    stored = organizations_db.get(organization.id)
 
-    organizations_db.update(target.id, name="New", description="New")
+    for unchanged in (updated, stored):
+        assert unchanged is not None
+        assert unchanged.id == organization.id
+        assert unchanged.name == organization.name
+        assert unchanged.description == organization.description
+        assert unchanged.created_at == organization.created_at
+        assert unchanged.updated_at == organization.updated_at
 
-    unchanged = organizations_db.get(other.id)
+
+def test_update_leaves_other_organizations_alone(
+    organizations_db: OrganizationsDB,
+    organization_id: uuid.UUID,
+    other_organization: Organization,
+):
+    organizations_db.update(organization_id, name="New", description="New")
+
+    unchanged = organizations_db.get(other_organization.id)
     assert unchanged is not None
-    assert unchanged.name == other.name
-    assert unchanged.description == other.description
-    assert unchanged.updated_at == other.updated_at
+    assert unchanged.name == other_organization.name
+    assert unchanged.description == other_organization.description
+    assert unchanged.updated_at == other_organization.updated_at
 
 
+@pytest.mark.usefixtures("organization")
 @pytest.mark.parametrize(
     "values", [{}, {"name": "New"}, {"description": "New"}], ids=str
 )
 def test_update_nonexistent_returns_none(
     organizations_db: OrganizationsDB, values: dict[str, str]
 ):
-    _create(organizations_db, 1)
-
     assert organizations_db.update(uuid.uuid4(), **values) is None
 
 
-def test_update_to_too_long_name_raises(organizations_db: OrganizationsDB):
-    organization = _create(organizations_db, 1)[0]
-
+def test_update_to_too_long_name_raises(
+    organizations_db: OrganizationsDB, organization: Organization
+):
     with pytest.raises(DataError):
         organizations_db.update(organization.id, name="x" * 256)
 
@@ -183,12 +192,16 @@ def test_update_to_too_long_name_raises(organizations_db: OrganizationsDB):
 # --- list -----------------------------------------------------------------------------
 
 
-def test_list_returns_at_most_50_by_default(organizations_db: OrganizationsDB):
-    _create(organizations_db, 51)
+def test_list_returns_at_most_50_by_default(
+    organizations_db: OrganizationsDB, user_id: uuid.UUID
+):
+    total = 51
+    for i in range(total):
+        organizations_db.create(f"Organization {i}", admin_id=user_id)
 
     page = organizations_db.list()
 
-    assert page.total == 51
+    assert page.total == total
     assert len(page.items) == 50
 
 
@@ -198,42 +211,34 @@ def test_list_returns_at_most_50_by_default(organizations_db: OrganizationsDB):
 def test_delete_removes_everything_in_the_organization(
     organizations_db: OrganizationsDB,
     users_db: UsersDB,
-    files_db: FilesDB,
     fresh_database: sa.Engine,
+    user_id: uuid.UUID,
+    organization_id: uuid.UUID,
+    other_organization_id: uuid.UUID,
+    file: File,
+    other_file: File,
 ):
-    user = create_user(users_db, 0)
-    target = organizations_db.create("Target", admin_id=user.id)
-    other = organizations_db.create("Other", admin_id=user.id)
-    for organization in (target, other):
-        project_id = create_project(fresh_database, organization)
-        files_db.create(
-            project_id,
-            key=str(organization.id),
-            size_bytes=SIZE_BYTES,
-            content_hash=CONTENT_HASH,
-        )
+    for model in (OrganizationMember, Project, File):
+        assert _count(fresh_database, model) == 2, model.__name__
 
-    organizations_db.delete(target.id)
+    organizations_db.delete(organization_id)
 
-    # What belongs to the other organization stays, and so does the user.
+    # What belongs to the other organization stays, and so does the admin.
     for model in (OrganizationMember, Project, File):
         assert _count(fresh_database, model) == 1, model.__name__
     with Session(fresh_database) as session:
-        assert session.scalar(sa.select(OrganizationMember.organization_id)) == other.id
-        assert session.scalar(sa.select(Project.organization_id)) == other.id
-        assert session.scalar(sa.select(File.key)) == str(other.id)
-    assert users_db.get(user.id) is not None
+        assert (
+            session.scalar(sa.select(OrganizationMember.organization_id))
+            == other_organization_id
+        )
+        assert (
+            session.scalar(sa.select(Project.organization_id)) == other_organization_id
+        )
+        assert session.scalar(sa.select(File.id)) == other_file.id
+    assert users_db.get(user_id) is not None
 
 
 # --- helpers --------------------------------------------------------------------------
-
-
-def _create(organizations_db: OrganizationsDB, n: int) -> tuple[Organization, ...]:
-    """Creates ``n`` organizations, in order of their number."""
-    return tuple(
-        organizations_db.create(f"Organization {i}", f"Description {i}")
-        for i in range(n)
-    )
 
 
 def _count(
