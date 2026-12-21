@@ -14,9 +14,9 @@ class OrganizationsDB(BaseDB):
         name: str,
         description: str | None = None,
         *,
-        admin_id: uuid.UUID | None = None,
+        admin_id: uuid.UUID,
     ) -> Organization:
-        """Creates an organization, optionally with a first admin.
+        """Creates an organization with its first admin.
 
         The organization and the admin's membership are written in one
         transaction, so neither exists without the other.
@@ -24,7 +24,7 @@ class OrganizationsDB(BaseDB):
         Args:
             name: A short, human-readable name.
             description: An optional longer description.
-            admin_id: A user to make the organization's admin.
+            admin_id: The user to make the organization's admin.
 
         Returns:
             The new organization.
@@ -35,14 +35,13 @@ class OrganizationsDB(BaseDB):
         organization = Organization(id=uuid.uuid4(), name=name, description=description)
         with self._sessions.begin() as session:
             session.add(organization)
-            if admin_id is not None:
-                session.add(
-                    OrganizationMember(
-                        organization_id=organization.id,
-                        user_id=admin_id,
-                        role=OrganizationRole.ADMIN,
-                    )
+            session.add(
+                OrganizationMember(
+                    organization_id=organization.id,
+                    user_id=admin_id,
+                    role=OrganizationRole.ADMIN,
                 )
+            )
         return organization
 
     def update(
