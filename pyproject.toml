@@ -18,7 +18,8 @@ data_upload_template = { path = ".", editable = true }
 
 [tool.pixi.tasks]
 run = { cmd = "docker compose up --build -d", description = "Build and start the whole stack in the background" }
-deps = { cmd = "docker compose up -d postgres-app create-bucket keycloak", description = "Start only the services the API needs, to run the API outside Docker" }
+deps = { cmd = "docker compose up -d postgres-app create-bucket keycloak mailpit", description = "Start only the services the API needs, to run the API outside Docker" }
+prod = { cmd = "docker compose --env-file .env.prod -f compose.yaml -f compose.prod.yaml up --build -d", description = "Build and start the public stack on a server, with the settings in .env.prod" }
 down = { cmd = "docker compose down", description = "Stop the stack; its data is kept" }
 restart = { cmd = "docker compose up --build -d --force-recreate --no-deps app", description = "Rebuild and restart only the API, for example after code changes" }
 logs = { cmd = "docker compose logs -f --tail=100 {{ service }}", args = [
