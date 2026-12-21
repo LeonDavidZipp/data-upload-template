@@ -9,6 +9,7 @@ from mypy_boto3_s3 import S3Client
 from testcontainers.community.postgres import PostgresContainer
 
 from data_upload_template.db import (
+    File,
     FilesDB,
     Organization,
     OrganizationMembersDB,
@@ -20,7 +21,14 @@ from data_upload_template.db import (
 )
 from data_upload_template.db.models import Project
 from data_upload_template.s3 import S3, S3Signer
-from tests._db import create_organization, create_project, create_user, truncate_all
+from tests._db import (
+    OTHER_USER,
+    create_file,
+    create_organization,
+    create_project,
+    create_user,
+    truncate_all,
+)
 from tests._db import engine as db_engine
 from tests._s3 import TEST_BUCKET, TEST_ENV, make_s3_client
 
@@ -126,9 +134,21 @@ def user(users_db: UsersDB) -> User:
 
 
 @pytest.fixture
+def other_user(users_db: UsersDB) -> User:
+    """Returns a user besides ``user``, who is in no organization."""
+    return users_db.upsert(OTHER_USER)
+
+
+@pytest.fixture
 def user_id(user: User) -> uuid.UUID:
     """Returns the id of ``user``."""
     return user.id
+
+
+@pytest.fixture
+def other_user_id(other_user: User) -> uuid.UUID:
+    """Returns the id of ``other_user``."""
+    return other_user.id
 
 
 @pytest.fixture
@@ -139,9 +159,21 @@ def organization(organizations_db: OrganizationsDB, users_db: UsersDB) -> Organi
 
 
 @pytest.fixture
+def other_organization(organizations_db: OrganizationsDB) -> Organization:
+    """Returns an organization without members, so ``user`` has no access to it."""
+    return organizations_db.create("Other")
+
+
+@pytest.fixture
 def organization_id(organization: Organization) -> uuid.UUID:
     """Returns the id of ``organization``."""
     return organization.id
+
+
+@pytest.fixture
+def other_organization_id(other_organization: Organization) -> uuid.UUID:
+    """Returns the id of ``other_organization``."""
+    return other_organization.id
 
 
 @pytest.fixture
@@ -151,6 +183,30 @@ def project(projects_db: ProjectsDB, organization: Organization) -> Project:
 
 
 @pytest.fixture
+def other_project(projects_db: ProjectsDB, other_organization: Organization) -> Project:
+    """Returns an empty project in ``other_organization``."""
+    return create_project(projects_db, other_organization)
+
+
+@pytest.fixture
 def project_id(project: Project) -> uuid.UUID:
     """Returns the id of ``project``."""
     return project.id
+
+
+@pytest.fixture
+def other_project_id(other_project: Project) -> uuid.UUID:
+    """Returns the id of ``other_project``."""
+    return other_project.id
+
+
+@pytest.fixture
+def file(files_db: FilesDB, project: Project) -> File:
+    """Returns the record of a file in ``project``; its content is not stored."""
+    return create_file(files_db, project)
+
+
+@pytest.fixture
+def other_file(files_db: FilesDB, other_project: Project) -> File:
+    """Returns the record of a file in ``other_project``; its content is not stored."""
+    return create_file(files_db, other_project)

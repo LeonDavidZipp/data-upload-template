@@ -9,6 +9,8 @@ from testcontainers.community.postgres import PostgresContainer
 from data_upload_template.db import (
     BaseTable,
     CurrentUser,
+    File,
+    FilesDB,
     Organization,
     OrganizationsDB,
     Project,
@@ -44,6 +46,7 @@ def truncate_all(engine: sa.Engine) -> None:
 
 
 CURRENT_USER = CurrentUser(id="keycloak-id", email="user@example.com")
+OTHER_USER = CurrentUser(id="other-keycloak-id", email="other@example.com")
 
 
 def create_user(users_db: UsersDB) -> User:
@@ -51,7 +54,7 @@ def create_user(users_db: UsersDB) -> User:
     return users_db.upsert(CURRENT_USER)
 
 
-def create_organization(organizations_db: OrganizationsDB, admin: User):
+def create_organization(organizations_db: OrganizationsDB, admin: User) -> Organization:
     """Creates an organization with the given user as its admin."""
     return organizations_db.create("test", "test", admin_id=admin.id)
 
@@ -59,3 +62,13 @@ def create_organization(organizations_db: OrganizationsDB, admin: User):
 def create_project(projects_db: ProjectsDB, organization: Organization) -> Project:
     """Creates an empty project in an organization."""
     return projects_db.create(organization.id, "Project")
+
+
+def create_file(files_db: FilesDB, project: Project) -> File:
+    """Records a file in a project, without storing its content."""
+    return files_db.create(
+        project.id,
+        key=f"files/{project.id}/data.csv",
+        size_bytes=1,
+        content_hash="0" * 64,
+    )

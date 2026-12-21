@@ -4,13 +4,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, IntegrityError
 
-from data_upload_template.db import (
-    File,
-    FilesDB,
-    Organization,
-    OrganizationsDB,
-    ProjectsDB,
-)
+from data_upload_template.db import File, FilesDB, Organization, ProjectsDB
 from tests._db import create_project, database_time
 from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES
 
@@ -228,14 +222,11 @@ def test_list_organization_mixes_projects_newest_first(
 
 def test_list_organization_excludes_other_organizations(
     files_db: FilesDB,
-    organizations_db: OrganizationsDB,
     organization: Organization,
     project_id: uuid.UUID,
-    projects_db: ProjectsDB,
+    other_project_id: uuid.UUID,
 ):
     files = _create_files(files_db, project_id, 1)
-    other_organization = organizations_db.create("Other")
-    other_project_id = create_project(projects_db, other_organization).id
     _create_files(files_db, other_project_id, 1)
 
     page = files_db.list_organization(organization.id)
@@ -260,14 +251,11 @@ def test_list_organization_keys_covers_all_projects(
 
 def test_list_organization_keys_excludes_other_organizations(
     files_db: FilesDB,
-    organizations_db: OrganizationsDB,
     organization: Organization,
     project_id: uuid.UUID,
-    projects_db: ProjectsDB,
+    other_project_id: uuid.UUID,
 ):
     [file] = _create_files(files_db, project_id, 1)
-    other_organization = organizations_db.create("Other")
-    other_project_id = create_project(projects_db, other_organization).id
     _create_files(files_db, other_project_id, 1)
 
     assert files_db.list_organization_keys(organization.id) == [file.key]

@@ -135,10 +135,9 @@ def test_update_to_too_long_name_raises(
 
 def test_list_without_organization_lists_all(
     projects_db: ProjectsDB,
-    organizations_db: OrganizationsDB,
     organization: Organization,
+    other_organization: Organization,
 ):
-    other_organization = organizations_db.create("Other")
     [older] = _create(projects_db, organization, 1)
     [newer] = _create(projects_db, other_organization, 1)
 

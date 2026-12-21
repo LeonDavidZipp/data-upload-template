@@ -288,12 +288,10 @@ def test_download_url_for_member(
 def test_download_url_denied_outside_organization(
     api: TestClient,
     files_db: FilesDB,
-    organizations_db: OrganizationsDB,
-    projects_db: ProjectsDB,
     s3: S3,
+    other_project_id: uuid.UUID,
 ):
-    organization = organizations_db.create("Other")
-    file = _store_file(files_db, s3, create_project(projects_db, organization).id)
+    file = _store_file(files_db, s3, other_project_id)
 
     assert (
         api.get(f"/files/{file.id}/url/download").status_code
