@@ -46,7 +46,7 @@ def truncate_all(engine: sa.Engine) -> None:
 CURRENT_USER = CurrentUser(id="keycloak-id", email="user@example.com")
 
 
-def create_user(users_db: UsersDB, i: int = 0) -> User:
+def create_user(users_db: UsersDB) -> User:
     """Creates a user with the email address ``user{i}@example.com``."""
     return users_db.upsert(CURRENT_USER)
 
