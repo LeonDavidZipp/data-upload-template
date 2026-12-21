@@ -70,6 +70,8 @@ xlsxwriter = ">=3.2.9,<4"
 requests = ">=2.34.2,<3"
 hypothesis = ">=6.173.2,<7"
 paracelsus = ">=0.15.0,<0.16"
+ruff = ">=0.17.8,<0.18"
+pytest-cov = ">=7.1.0,<8"
 
 [tool.pixi.environments]
 dev = { features = ["dev"], solve-group = "default" }
