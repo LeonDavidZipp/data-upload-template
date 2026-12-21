@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Generator
 
 import pytest
@@ -10,6 +11,7 @@ from data_upload_template.config import get_settings
 from data_upload_template.db import (
     FilesDB,
     OrganizationMembersDB,
+    OrganizationRole,
     OrganizationsDB,
     ProjectsDB,
     UsersDB,
@@ -52,3 +54,31 @@ def api(
     yield TestClient(app)
     app.dependency_overrides = {}
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def read_role(
+    organization_members_db: OrganizationMembersDB,
+    user_id: uuid.UUID,
+    other_organization_id: uuid.UUID,
+) -> None:
+    """Gives the signed-in user the read role in ``other_organization``."""
+    organization_members_db.add_member(
+        user_id=user_id,
+        organization_id=other_organization_id,
+        role=OrganizationRole.READ,
+    )
+
+
+@pytest.fixture
+def write_role(
+    organization_members_db: OrganizationMembersDB,
+    user_id: uuid.UUID,
+    other_organization_id: uuid.UUID,
+) -> None:
+    """Gives the signed-in user the write role in ``other_organization``."""
+    organization_members_db.add_member(
+        user_id=user_id,
+        organization_id=other_organization_id,
+        role=OrganizationRole.WRITE,
+    )
