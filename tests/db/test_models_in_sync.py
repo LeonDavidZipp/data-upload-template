@@ -1,7 +1,9 @@
-from typing import Any, get_args
+import re
+from typing import Any, cast, get_args
 
 import dataframely as dy
 import pytest
+from pydantic import BaseModel
 
 from data_upload_template import db
 from data_upload_template.db import (
@@ -41,14 +43,28 @@ _TABLES = sorted(
 
 
 def test_every_table_has_a_read_model():
-    read_models = {model.__name__ for model in _all_subclasses(BaseRead)}
+    read_models = {
+        model.__name__
+        for model in _all_subclasses(BaseRead)
+        if "[" not in model.__name__
+    }
 
     assert read_models == {f"{table.__name__}Read" for table in _TABLES}
 
 
 @pytest.mark.parametrize("table", _TABLES, ids=lambda table: table.__name__)
+def test_read_model_builds_from_its_table(table: type[BaseTable]):
+    read_model: type[BaseRead[BaseTable]] = getattr(db, f"{table.__name__}Read")
+    snake_name = re.sub(r"(?<!^)(?=[A-Z])", "_", table.__name__).lower()
+
+    [base] = read_model.__bases__
+    assert cast(type[BaseModel], base).__pydantic_generic_metadata__["args"] == (table,)
+    assert callable(getattr(read_model, f"from_{snake_name}", None))
+
+
+@pytest.mark.parametrize("table", _TABLES, ids=lambda table: table.__name__)
 def test_read_model_has_the_columns_of_its_table(table: type[BaseTable]):
-    read_model: type[BaseRead] = getattr(db, f"{table.__name__}Read")
+    read_model: type[BaseRead[BaseTable]] = getattr(db, f"{table.__name__}Read")
 
     fields = {
         name: _type_and_nullable(field.annotation)

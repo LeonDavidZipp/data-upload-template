@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Self
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
@@ -64,14 +64,20 @@ class TimestampMixin(BaseMixin):
     )
 
 
-class BaseRead(BaseModel):
+class BaseRead[T: BaseTable](BaseModel):
     """Base class for the API's view of a table.
 
     Each table has one, named after it, with all of its columns but none of its
-    relationships. Create it from a row with ``model_validate``.
+    relationships. Create it from a row with :meth:`from_db`, or the
+    subclass's own ``from_<table>``, such as :meth:`FileRead.from_file`.
     """
 
     model_config = ConfigDict(from_attributes=True)
+
+    @classmethod
+    def from_db(cls, row: T) -> Self:
+        """Builds the view of a row."""
+        return cls.model_validate(row)
 
 
 class User(UuidMixin, TimestampMixin, BaseTable):
@@ -105,7 +111,7 @@ class User(UuidMixin, TimestampMixin, BaseTable):
     )
 
 
-class UserRead(BaseRead):
+class UserRead(BaseRead[User]):
     """Every column of :class:`User`."""
 
     id: uuid.UUID
@@ -115,6 +121,11 @@ class UserRead(BaseRead):
     preferred_username: str | None
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_user(cls, user: User) -> Self:
+        """Builds the view of a user."""
+        return cls.from_db(user)
 
 
 class Organization(UuidMixin, TimestampMixin, BaseTable):
@@ -133,7 +144,7 @@ class Organization(UuidMixin, TimestampMixin, BaseTable):
     )
 
 
-class OrganizationRead(BaseRead):
+class OrganizationRead(BaseRead[Organization]):
     """Every column of :class:`Organization`."""
 
     id: uuid.UUID
@@ -141,6 +152,11 @@ class OrganizationRead(BaseRead):
     description: str | None
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_organization(cls, organization: Organization) -> Self:
+        """Builds the view of a organization."""
+        return cls.from_db(organization)
 
 
 def _enum_values(enum: type[StrEnum]) -> list[str]:
@@ -185,7 +201,7 @@ class OrganizationMember(TimestampMixin, BaseTable):
     )
 
 
-class OrganizationMemberRead(BaseRead):
+class OrganizationMemberRead(BaseRead[OrganizationMember]):
     """Every column of :class:`OrganizationMember`."""
 
     organization_id: uuid.UUID
@@ -193,6 +209,11 @@ class OrganizationMemberRead(BaseRead):
     role: OrganizationRole
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_organization_member(cls, organization_member: OrganizationMember) -> Self:
+        """Builds the view of a membership."""
+        return cls.from_db(organization_member)
 
 
 class Project(UuidMixin, TimestampMixin, BaseTable):
@@ -220,7 +241,7 @@ class Project(UuidMixin, TimestampMixin, BaseTable):
     )
 
 
-class ProjectRead(BaseRead):
+class ProjectRead(BaseRead[Project]):
     """Every column of :class:`Project`."""
 
     id: uuid.UUID
@@ -229,6 +250,11 @@ class ProjectRead(BaseRead):
     description: str | None
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_project(cls, project: Project) -> Self:
+        """Builds the view of a project."""
+        return cls.from_db(project)
 
 
 class File(UuidMixin, TimestampMixin, BaseTable):
@@ -262,7 +288,7 @@ class File(UuidMixin, TimestampMixin, BaseTable):
     project: Mapped[Project] = relationship(back_populates="files")
 
 
-class FileRead(BaseRead):
+class FileRead(BaseRead[File]):
     """Every column of :class:`File`."""
 
     id: uuid.UUID
@@ -274,3 +300,8 @@ class FileRead(BaseRead):
     size_bytes: int
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_file(cls, file: File) -> Self:
+        """Builds the view of a file."""
+        return cls.from_db(file)
