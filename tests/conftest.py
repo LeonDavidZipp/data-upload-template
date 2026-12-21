@@ -1,4 +1,5 @@
 import os
+import uuid
 from collections.abc import Generator
 
 import pytest
@@ -125,10 +126,22 @@ def user(users_db: UsersDB) -> User:
 
 
 @pytest.fixture
+def user_id(user: User) -> uuid.UUID:
+    """Returns the id of ``user``."""
+    return user.id
+
+
+@pytest.fixture
 def organization(organizations_db: OrganizationsDB, users_db: UsersDB) -> Organization:
     """Returns an organization without members or projects."""
     admin = create_user(users_db)
     return create_organization(organizations_db, admin)
+
+
+@pytest.fixture
+def organization_id(organization: Organization) -> uuid.UUID:
+    """Returns the id of ``organization``."""
+    return organization.id
 
 
 @pytest.fixture
@@ -138,3 +151,9 @@ def project(
     """Returns a project that the signed-in user may write to."""
     organization = create_organization(organizations_db, user)
     return create_project(projects_db, organization)
+
+
+@pytest.fixture
+def project_id(project: Project) -> uuid.UUID:
+    """Returns the id of ``project``."""
+    return project.id
