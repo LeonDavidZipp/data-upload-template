@@ -18,15 +18,6 @@ _KEY = "data.csv"
 
 
 @pytest.fixture
-def project_id(
-    projects_db: ProjectsDB,
-    organization: Organization,
-) -> uuid.UUID:
-    """Returns the id of an empty project in ``organization``."""
-    return create_project(projects_db, organization).id
-
-
-@pytest.fixture
 def second_project_id(
     projects_db: ProjectsDB,
     organization: Organization,

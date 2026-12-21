@@ -133,7 +133,7 @@ def user_id(user: User) -> uuid.UUID:
 
 @pytest.fixture
 def organization(organizations_db: OrganizationsDB, users_db: UsersDB) -> Organization:
-    """Returns an organization without members or projects."""
+    """Returns an organization whose only member, an admin, is the signed-in user."""
     admin = create_user(users_db)
     return create_organization(organizations_db, admin)
 
@@ -145,11 +145,8 @@ def organization_id(organization: Organization) -> uuid.UUID:
 
 
 @pytest.fixture
-def project(
-    projects_db: ProjectsDB, organizations_db: OrganizationsDB, user: User
-) -> Project:
-    """Returns a project that the signed-in user may write to."""
-    organization = create_organization(organizations_db, user)
+def project(projects_db: ProjectsDB, organization: Organization) -> Project:
+    """Returns an empty project in ``organization``."""
     return create_project(projects_db, organization)
 
 
