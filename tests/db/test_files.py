@@ -4,25 +4,35 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, IntegrityError
 
-from data_upload_template.db import File, FilesDB, Organization, OrganizationsDB
-from tests._db import database_time
-from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES, create_project
+from data_upload_template.db import (
+    File,
+    FilesDB,
+    Organization,
+    OrganizationsDB,
+    ProjectsDB,
+)
+from tests._db import create_project, database_time
+from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES
 
 _KEY = "data.csv"
 
 
 @pytest.fixture
-def project_id(organization: Organization, fresh_database: sa.Engine) -> uuid.UUID:
+def project_id(
+    projects_db: ProjectsDB,
+    organization: Organization,
+) -> uuid.UUID:
     """Returns the id of an empty project in ``organization``."""
-    return create_project(fresh_database, organization)
+    return create_project(projects_db, organization).id
 
 
 @pytest.fixture
 def second_project_id(
-    organization: Organization, fresh_database: sa.Engine
+    projects_db: ProjectsDB,
+    organization: Organization,
 ) -> uuid.UUID:
     """Returns the id of another empty project in ``organization``."""
-    return create_project(fresh_database, organization)
+    return create_project(projects_db, organization).id
 
 
 def _create_files(files_db: FilesDB, project_id: uuid.UUID, n: int) -> list[File]:
@@ -230,11 +240,11 @@ def test_list_organization_excludes_other_organizations(
     organizations_db: OrganizationsDB,
     organization: Organization,
     project_id: uuid.UUID,
-    fresh_database: sa.Engine,
+    projects_db: ProjectsDB,
 ):
     files = _create_files(files_db, project_id, 1)
     other_organization = organizations_db.create("Other")
-    other_project_id = create_project(fresh_database, other_organization)
+    other_project_id = create_project(projects_db, other_organization).id
     _create_files(files_db, other_project_id, 1)
 
     page = files_db.list_organization(organization.id)
@@ -262,10 +272,11 @@ def test_list_organization_keys_excludes_other_organizations(
     organizations_db: OrganizationsDB,
     organization: Organization,
     project_id: uuid.UUID,
-    fresh_database: sa.Engine,
+    projects_db: ProjectsDB,
 ):
     [file] = _create_files(files_db, project_id, 1)
-    other_project_id = create_project(fresh_database, organizations_db.create("Other"))
+    other_organization = organizations_db.create("Other")
+    other_project_id = create_project(projects_db, other_organization).id
     _create_files(files_db, other_project_id, 1)
 
     assert files_db.list_organization_keys(organization.id) == [file.key]
