@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Generator
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from data_upload_template.app import app
@@ -26,6 +27,7 @@ MAX_BYTES = 1000
 
 @pytest.fixture
 def api(
+    fresh_database: sa.Engine,
     users_db: UsersDB,
     files_db: FilesDB,
     organizations_db: OrganizationsDB,
@@ -43,6 +45,7 @@ def api(
 
     app.dependency_overrides = {
         auth.get_current_user: lambda: CURRENT_USER,
+        db.get_engine: lambda: fresh_database,
         db.get_users_db: lambda: users_db,
         db.get_organization_members_db: lambda: organization_members_db,
         db.get_files_db: lambda: files_db,

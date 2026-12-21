@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from data_upload_template.app import app
 from data_upload_template.app.dependencies import auth
 
-PUBLIC_PATHS = ["/health/checks", "/startup/checks"]
+PUBLIC_PATHS = ["/health/checks", "/startup/checks", "/readiness/checks"]
 PROTECTED = [
     (method, path)
     for path, methods in app.openapi()["paths"].items()

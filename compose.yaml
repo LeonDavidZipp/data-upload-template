@@ -43,7 +43,7 @@ services:
       keycloak:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readiness/checks', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -112,9 +112,20 @@ services:
       BUCKET: ${S3_BUCKET:-data-uploads}
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - >-
-        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket "$$BUCKET" 2>/dev/null
-        || aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket "$$BUCKET"
+      # Uploads that are never completed stay under uploads/, so they expire after
+      # a day. Completed files are kept under files/.
+      - |
+        set -e
+        s3api() { aws --endpoint-url http://rustfs:9000 s3api "$$@" --bucket "$$BUCKET"; }
+        s3api head-bucket 2>/dev/null || s3api create-bucket
+        s3api put-bucket-lifecycle-configuration --lifecycle-configuration '{
+          "Rules": [{
+            "ID": "expire-unfinished-uploads",
+            "Status": "Enabled",
+            "Filter": {"Prefix": "uploads/"},
+            "Expiration": {"Days": 1}
+          }]
+        }'
     depends_on:
       rustfs:
         condition: service_healthy
