@@ -50,8 +50,16 @@ OTHER_USER = CurrentUser(id="other-keycloak-id", email="other@example.com")
 
 
 def create_user(users_db: UsersDB) -> User:
-    """Creates a user with the email address ``user{i}@example.com``."""
+    """Creates the signed-in user, ``CURRENT_USER``."""
     return users_db.upsert(CURRENT_USER)
+
+
+def create_users(users_db: UsersDB, n: int) -> list[User]:
+    """Creates ``n`` more users, ordered by email address."""
+    return [
+        users_db.upsert(CurrentUser(id=f"user-{i}", email=f"user{i}@example.com"))
+        for i in range(n)
+    ]
 
 
 def create_organization(organizations_db: OrganizationsDB, admin: User) -> Organization:
