@@ -13,12 +13,14 @@ from data_upload_template.db import (
     OrganizationMembersDB,
     OrganizationsDB,
     ProjectsDB,
+    User,
     UsersDB,
     migrate,
 )
+from data_upload_template.db.models import Project
 from data_upload_template.s3 import S3, S3Signer
+from tests._db import create_organization, create_project, create_user, truncate_all
 from tests._db import engine as db_engine
-from tests._db import truncate_all
 from tests._s3 import TEST_BUCKET, TEST_ENV, make_s3_client
 
 
@@ -117,6 +119,22 @@ def files_db(fresh_database: sa.Engine) -> FilesDB:
 
 
 @pytest.fixture
-def organization(organizations_db: OrganizationsDB) -> Organization:
+def user(users_db: UsersDB) -> User:
+    """Returns the signed-in user."""
+    return create_user(users_db)
+
+
+@pytest.fixture
+def organization(organizations_db: OrganizationsDB, users_db: UsersDB) -> Organization:
     """Returns an organization without members or projects."""
-    return organizations_db.create("Acme")
+    admin = create_user(users_db)
+    return create_organization(organizations_db, admin)
+
+
+@pytest.fixture
+def project(
+    projects_db: ProjectsDB, organizations_db: OrganizationsDB, user: User
+) -> Project:
+    """Returns a project that the signed-in user may write to."""
+    organization = create_organization(organizations_db, user)
+    return create_project(projects_db, organization)
