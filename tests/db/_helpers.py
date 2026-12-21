@@ -1,13 +1,8 @@
 """Helpers shared by the tests of the database interactors."""
 
-import uuid
 from hashlib import sha256
 
 import pytest
-import sqlalchemy as sa
-from sqlalchemy.orm import Session
-
-from data_upload_template.db import CurrentUser, Organization, Project, User, UsersDB
 
 CONTENT = b"name,size\nAda,1\n"
 SIZE_BYTES = len(CONTENT)
@@ -29,20 +24,3 @@ PAGES = pytest.mark.parametrize(
     ],
 )
 """Pages of a list of 5 items; ``expected`` slices the whole list in its order."""
-
-
-def create_user(users_db: UsersDB, i: int) -> User:
-    """Creates a user with the email address ``user{i}@example.com``."""
-    return users_db.upsert(
-        CurrentUser(id=uuid.uuid4().hex, email=f"user{i}@example.com")
-    )
-
-
-def create_project(engine: sa.Engine, organization: Organization) -> uuid.UUID:
-    """Creates an empty project in an organization and returns its id."""
-    project_id = uuid.uuid4()
-    with Session(engine) as session, session.begin():
-        session.add(
-            Project(id=project_id, name="Project", organization_id=organization.id)
-        )
-    return project_id

@@ -6,7 +6,16 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
-from data_upload_template.db.models import BaseTable
+from data_upload_template.db import (
+    BaseTable,
+    CurrentUser,
+    Organization,
+    OrganizationsDB,
+    Project,
+    ProjectsDB,
+    User,
+    UsersDB,
+)
 
 
 @contextmanager
@@ -32,3 +41,21 @@ def truncate_all(engine: sa.Engine) -> None:
     )
     with Session(engine) as session, session.begin():
         session.execute(sa.text(f"TRUNCATE TABLE {tables} CASCADE"))
+
+
+CURRENT_USER = CurrentUser(id="keycloak-id", email="user@example.com")
+
+
+def create_user(users_db: UsersDB, i: int = 0) -> User:
+    """Creates a user with the email address ``user{i}@example.com``."""
+    return users_db.upsert(CURRENT_USER)
+
+
+def create_organization(organizations_db: OrganizationsDB, admin: User):
+    """Creates an organization with the given user as its admin."""
+    return organizations_db.create("test", "test", admin_id=admin.id)
+
+
+def create_project(projects_db: ProjectsDB, organization: Organization) -> Project:
+    """Creates an empty project in an organization."""
+    return projects_db.create(organization.id, "Project")
