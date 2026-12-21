@@ -85,6 +85,7 @@ def _claims(**changes: Any) -> dict[str, Any]:
         "aud": AUDIENCE,
         "sub": SUBJECT,
         "email": EMAIL,
+        "email_verified": True,
         "iat": now,
         "exp": now + HOUR,
     } | changes
@@ -245,20 +246,19 @@ def test_profile_is_read_from_the_token():
     )
 
 
-def test_username_is_used_as_missing_email():
-    claims = _claims_without("email") | {"preferred_username": EMAIL}
-
-    assert _authenticate(_sign(claims)).email == EMAIL
+def test_username_does_not_replace_missing_email():
+    _assert_rejected(_sign(_claims_without("email") | {"preferred_username": EMAIL}))
 
 
-def test_email_is_preferred_over_username():
-    claims = _claims(preferred_username="other@example.com")
+@pytest.mark.skip(reason="email verification is not enforced yet")
+def test_token_without_email_verification_is_rejected():
+    _assert_rejected(_sign(_claims_without("email_verified")))
 
-    assert _authenticate(_sign(claims)).email == EMAIL
 
-
-def test_username_that_is_no_email_does_not_replace_it():
-    _assert_rejected(_sign(_claims_without("email") | {"preferred_username": "jane"}))
+@pytest.mark.skip(reason="email verification is not enforced yet")
+@pytest.mark.parametrize("email_verified", [False, None, "true"])
+def test_unverified_email_is_rejected(email_verified: bool | str | None):
+    _assert_rejected(_sign(_claims(email_verified=email_verified)))
 
 
 def test_invalid_email_is_rejected():
