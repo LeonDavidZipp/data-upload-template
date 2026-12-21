@@ -59,6 +59,9 @@ erd-check = { cmd = "paracelsus inject README.md data_upload_template.db.models:
 erd-print = { cmd = "paracelsus graph data_upload_template.db.models:BaseTable --format mermaid", description = "Print the database diagram as Mermaid" }
 pytest = "pytest"
 test = "pytest"
+coverage = { cmd = "pytest --cov --cov-report=term --cov-report=html", description = "Run all tests and report their coverage, line by line in htmlcov/" }
+lint = { cmd = "ruff check", description = "Fail if the code has lint errors" }
+format-check = { cmd = "ruff format --check", description = "Fail if the code is not formatted" }
 
 [tool.pixi.feature.dev.dependencies]
 pytest = ">=9.2.0,<10"
@@ -70,6 +73,8 @@ xlsxwriter = ">=3.2.9,<4"
 requests = ">=2.34.2,<3"
 hypothesis = ">=6.173.2,<7"
 paracelsus = ">=0.15.0,<0.16"
+ruff = ">=0.17.8,<0.18"
+pytest-cov = ">=7.1.0,<8"
 
 [tool.pixi.environments]
 dev = { features = ["dev"], solve-group = "default" }
@@ -82,3 +87,10 @@ script_location = "%(here)s/src/data_upload_template/db/migrations"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.coverage.run]
+branch = true
+source = ["data_upload_template"]
+
+[tool.coverage.report]
+show_missing = true
