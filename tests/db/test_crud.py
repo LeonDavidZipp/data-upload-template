@@ -28,6 +28,7 @@ from data_upload_template.db import (
     UsersDB,
     UuidMixin,
 )
+from tests._db import create_organization, create_project, create_user
 from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES
 
 
@@ -91,9 +92,10 @@ class OrganizationsCrud(Crud[Organization]):
     def __init__(self, engine: sa.Engine) -> None:
         super().__init__(engine)
         self.db = OrganizationsDB(engine)
+        self.admin_id = create_user(UsersDB(engine)).id
 
     def create(self, i: int) -> Organization:
-        return self.db.create(f"Organization {i}")
+        return self.db.create(f"Organization {i}", admin_id=self.admin_id)
 
     def get(self, id: uuid.UUID) -> Organization | None:
         return self.db.get(id)
@@ -111,7 +113,8 @@ class ProjectsCrud(Crud[Project]):
     def __init__(self, engine: sa.Engine) -> None:
         super().__init__(engine)
         self.db = ProjectsDB(engine)
-        self.organization_id = OrganizationsDB(engine).create("Organization").id
+        admin = create_user(UsersDB(engine))
+        self.organization_id = create_organization(OrganizationsDB(engine), admin).id
 
     def create(self, i: int) -> Project:
         return self.db.create(self.organization_id, f"Project {i}")
@@ -133,8 +136,9 @@ class FilesCrud(Crud[File]):
     def __init__(self, engine: sa.Engine) -> None:
         super().__init__(engine)
         self.db = FilesDB(engine)
-        organization_id = OrganizationsDB(engine).create("Organization").id
-        self.project_id = ProjectsDB(engine).create(organization_id, "Project").id
+        admin = create_user(UsersDB(engine))
+        organization = create_organization(OrganizationsDB(engine), admin)
+        self.project_id = create_project(ProjectsDB(engine), organization).id
 
     def create(self, i: int) -> File:
         return self.db.create(

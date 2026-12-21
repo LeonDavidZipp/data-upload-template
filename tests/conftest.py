@@ -135,7 +135,7 @@ def user(users_db: UsersDB) -> User:
 
 @pytest.fixture
 def other_user(users_db: UsersDB) -> User:
-    """Returns a user besides ``user``, who is in no organization."""
+    """Returns a user besides ``user``."""
     return users_db.upsert(OTHER_USER)
 
 
@@ -159,9 +159,11 @@ def organization(organizations_db: OrganizationsDB, users_db: UsersDB) -> Organi
 
 
 @pytest.fixture
-def other_organization(organizations_db: OrganizationsDB) -> Organization:
-    """Returns an organization without members, so ``user`` has no access to it."""
-    return organizations_db.create("Other")
+def other_organization(
+    organizations_db: OrganizationsDB, other_user: User
+) -> Organization:
+    """Returns an organization whose only member, an admin, is ``other_user``."""
+    return create_organization(organizations_db, other_user)
 
 
 @pytest.fixture

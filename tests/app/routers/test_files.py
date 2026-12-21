@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 import requests
-import sqlalchemy as sa
 from fastapi import status
 from fastapi.testclient import TestClient
 from mypy_boto3_s3 import S3Client
@@ -17,12 +16,8 @@ from data_upload_template.db import (
     FilesDB,
     OrganizationMembersDB,
     OrganizationRole,
-    OrganizationsDB,
-    ProjectsDB,
-    User,
 )
 from data_upload_template.s3 import S3, S3ObjectChangedError, S3ObjectNotFoundError
-from tests._db import create_project
 
 CSV = b"name,size\nAda,1\n"
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
@@ -103,19 +98,19 @@ def test_upload_url_rejects_invalid_claim(api: TestClient, project_id: uuid.UUID
 def test_uploading_needs_write_access(
     api: TestClient,
     organization_members_db: OrganizationMembersDB,
-    organizations_db: OrganizationsDB,
-    projects_db: ProjectsDB,
-    user: User,
+    user_id: uuid.UUID,
+    other_organization_id: uuid.UUID,
+    other_project_id: uuid.UUID,
     endpoint: str,
 ):
-    organization = organizations_db.create("Read only")
     organization_members_db.add_member(
-        user_id=user.id, organization_id=organization.id, role=OrganizationRole.READ
+        user_id=user_id,
+        organization_id=other_organization_id,
+        role=OrganizationRole.READ,
     )
-    project_id = create_project(projects_db, organization).id
 
     response = api.post(
-        f"/projects/{project_id}/{endpoint}", json=_claim(CSV) | {"key": "any"}
+        f"/projects/{other_project_id}/{endpoint}", json=_claim(CSV) | {"key": "any"}
     )
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
@@ -267,17 +262,17 @@ def test_download_url_for_member(
     api: TestClient,
     files_db: FilesDB,
     organization_members_db: OrganizationMembersDB,
-    organizations_db: OrganizationsDB,
-    projects_db: ProjectsDB,
-    fresh_database: sa.Engine,
     s3: S3,
-    user: User,
+    user_id: uuid.UUID,
+    other_organization_id: uuid.UUID,
+    other_project_id: uuid.UUID,
 ):
-    organization = organizations_db.create("Read only")
     organization_members_db.add_member(
-        user_id=user.id, organization_id=organization.id, role=OrganizationRole.READ
+        user_id=user_id,
+        organization_id=other_organization_id,
+        role=OrganizationRole.READ,
     )
-    file = _store_file(files_db, s3, create_project(projects_db, organization).id)
+    file = _store_file(files_db, s3, other_project_id)
 
     response = api.get(f"/files/{file.id}/url/download")
 

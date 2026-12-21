@@ -6,13 +6,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, IntegrityError
 
-from data_upload_template.db import (
-    FilesDB,
-    Organization,
-    OrganizationsDB,
-    Project,
-    ProjectsDB,
-)
+from data_upload_template.db import FilesDB, Organization, Project, ProjectsDB
 from tests._db import database_time
 from tests.db._helpers import CONTENT_HASH, SIZE_BYTES
 
@@ -147,11 +141,11 @@ def test_list_without_organization_lists_all(
 
 def test_list_excludes_other_organizations(
     projects_db: ProjectsDB,
-    organizations_db: OrganizationsDB,
     organization: Organization,
+    other_organization: Organization,
 ):
     projects = _create(projects_db, organization, 1)
-    _create(projects_db, organizations_db.create("Other"), 1)
+    _create(projects_db, other_organization, 1)
 
     assert _ids(projects_db.list(organization.id)) == _ids(projects)
     assert projects_db.count(organization.id) == 1
