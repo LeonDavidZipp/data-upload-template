@@ -27,7 +27,7 @@ from .db import OrganizationMembersDBDep, UsersDBDep
 
 logger = structlog.stdlib.get_logger(__name__)
 
-security = HTTPBearer(auto_error=True)
+security = HTTPBearer(scheme_name="Keycloak", auto_error=True)
 
 
 @cache
@@ -65,13 +65,13 @@ def get_current_user(
 ) -> CurrentUser:
     """Returns the user the request's bearer token was issued to.
 
-    Whether the email address is verified is not checked yet. Users are added to
-    organizations by it, so until then anyone can claim somebody else's access by
-    registering with their address.
+    The email address must be verified. Users are added to organizations by it, so
+    otherwise anyone could claim somebody else's access by registering with their
+    address.
 
     Raises:
         HTTPException: 401, if the token is invalid or lacks a subject or a
-            valid email address.
+            valid, verified email address.
     """
     payload = decode_token(credentials.credentials)
 
@@ -84,6 +84,9 @@ def get_current_user(
     if not email:
         logger.warning("jwt missing email claim", sub=sub)
         raise _unauthorized("token has no email address")
+    if payload.get("email_verified") is not True:
+        logger.warning("jwt email is not verified", sub=sub)
+        raise _unauthorized("email address is not verified")
 
     roles: list[str] = (
         payload.get("resource_access", {})

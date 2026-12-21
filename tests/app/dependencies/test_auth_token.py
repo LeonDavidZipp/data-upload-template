@@ -256,12 +256,10 @@ def test_username_does_not_replace_missing_email():
     _assert_rejected(_sign(_claims_without("email") | {"preferred_username": EMAIL}))
 
 
-@pytest.mark.skip(reason="email verification is not enforced yet")
 def test_token_without_email_verification_is_rejected():
     _assert_rejected(_sign(_claims_without("email_verified")))
 
 
-@pytest.mark.skip(reason="email verification is not enforced yet")
 @pytest.mark.parametrize("email_verified", [False, None, "true"])
 def test_unverified_email_is_rejected(email_verified: bool | str | None):
     _assert_rejected(_sign(_claims(email_verified=email_verified)))

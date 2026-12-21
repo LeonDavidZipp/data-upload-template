@@ -8,6 +8,17 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
+  "verifyEmail": true,
+  "smtpServer": {
+    "host": "${SMTP_HOST}",
+    "port": "${SMTP_PORT}",
+    "from": "${SMTP_FROM}",
+    "fromDisplayName": "Data Uploads",
+    "starttls": "${SMTP_STARTTLS}",
+    "auth": "${SMTP_AUTH}",
+    "user": "${SMTP_USER}",
+    "password": "${SMTP_PASSWORD}"
+  },
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
@@ -15,21 +26,23 @@
     {
       "clientId": "data-uploads-frontend",
       "name": "Data uploads frontend",
-      "description": "The web frontend; signs users in with the authorization code flow and PKCE.",
+      "description": "The web frontend and the API's /docs page; signs users in with the authorization code flow and PKCE.",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://localhost:3000/*"
+        "${FRONTEND_URL}/*",
+        "${API_URL}/docs/oauth2-redirect"
       ],
       "webOrigins": [
-        "http://localhost:3000"
+        "${FRONTEND_URL}",
+        "${API_URL}"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/*"
+        "post.logout.redirect.uris": "${FRONTEND_URL}/*"
       },
       "defaultClientScopes": [
         "basic",
@@ -59,7 +72,7 @@
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "data-uploads-api-dev-secret",
+      "secret": "${API_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
@@ -102,7 +115,7 @@
       "emailVerified": true,
       "firstName": "Alice",
       "lastName": "Example",
-      "enabled": true,
+      "enabled": "${TEST_USERS_ENABLED}",
       "credentials": [
         {
           "type": "password",
@@ -117,7 +130,7 @@
       "emailVerified": true,
       "firstName": "Bob",
       "lastName": "Example",
-      "enabled": true,
+      "enabled": "${TEST_USERS_ENABLED}",
       "credentials": [
         {
           "type": "password",
