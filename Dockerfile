@@ -4,7 +4,7 @@ ARG PIXI_VERSION=0.81.0
 
 # --- builder --------------------------------------------------------------------------
 
-FROM ghcr.io/prefix-dev/pixi:${PIXI_VERSION}-bookworm-slim AS builder
+FROM ghcr.io/prefix-dev/pixi:${PIXI_VERSION}-trixie-slim AS builder
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
@@ -25,7 +25,7 @@ RUN .pixi/envs/default/bin/python -m compileall -q \
 
 # --- runtime --------------------------------------------------------------------------
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS runtime
 
 COPY --from=builder /app/.pixi/envs/default /app/.pixi/envs/default
 COPY --from=builder /app/src /app/src

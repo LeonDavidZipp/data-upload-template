@@ -2,36 +2,25 @@
 
 In the suggested order.
 
-## 1. Fix `auth.py`
+## 1. Update existing Keycloak instances
 
-Two tests in `tests/app/dependencies/test_auth_token.py` fail until the first two are done.
+The realm file is only imported on the first start, so in older instances these have to be set in the admin console. The API now rejects users with unverified addresses.
 
-- [ ] Reject tokens without an expiry (`exp`).
-- [ ] Return 401 instead of 500 for an invalid email address.
-- [ ] Decide on unverified emails: anyone can register with a colleague's address and be given their access. The fix is to require `email_verified` in the API and turn on email verification in `keycloak/config.json`.
+- [ ] Set the mail server and turn on "Verify email".
+- [ ] Allow the API's `/docs/oauth2-redirect` address and origin in the `data-uploads-frontend` client.
 
-## 2. Finish the routers
+## 2. Add the missing tests
 
-- [ ] Register the projects, organizations and members routers in `src/data_upload_template/app/routers/__init__.py`. None of their endpoints are reachable until then.
+- [ ] `delete_many` in the S3 client: failures and more than 1000 files. Deleting projects and organizations relies on it.
+- [ ] App startup and the logging setup.
 
-## 3. Add the missing tests
+## 3. Commit
 
-CI requires 80% coverage; it was 79% when last measured.
-
-- [ ] Projects, organizations and members routers: each endpoint's normal result, plus one "denied" test each.
-- [ ] The last admin can neither leave nor be demoted or removed.
-- [ ] Adding a member twice, or by an unknown email address.
-- [ ] Deleting a project or organization also removes its files from S3.
-- [ ] `delete_many` in the S3 client, which those deletions rely on.
-- [ ] `/me`, the health checks, app startup and the logging setup.
-
-## 4. Commit
-
-- [ ] The `members.py` and `organizations.py` routers.
-- [ ] The auth tests, together with the `auth.py` fixes.
+- [ ] The three newly registered routers and their tests.
+- [ ] The `auth.py` fixes and their tests.
 - [ ] `AGENTS.md`, `README.md` and this file.
 
-## 5. Set up GitHub and merge
+## 4. Set up GitHub and merge
 
 - [ ] Allow GitHub Actions to create pull requests (Settings → Actions → General), which release-please needs.
 - [ ] Run `.github/workflows/test-lint.yaml` on pushes to `main` too. Otherwise release pull requests are never checked.
@@ -40,3 +29,11 @@ CI requires 80% coverage; it was 79% when last measured.
 ## Done
 
 - [x] Add a README with the database diagram.
+- [x] Reject tokens without an expiry, and those with an invalid email address.
+- [x] Register the projects, organizations and members routers.
+- [x] Test all routers, and that every endpoint except the health checks needs a token.
+- [x] Enforce email verification, with Mailpit as the local mail server.
+- [x] Add Caddy and a production stack.
+- [x] Add endpoints to list, view and delete files.
+- [x] Delete uploads that are never completed.
+- [x] Add a readiness check that tests the database.

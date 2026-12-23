@@ -2,6 +2,19 @@
 
 A FastAPI backend for uploading data files. Users sign in through Keycloak and work in organizations, whose projects hold the files. Clients upload directly to S3; the API checks each file's size, SHA-256 hash and content before registering it.
 
+<!-- BEGIN_TEMPLATE -->
+## Starting a project from this template
+
+Create a repository from it, then give the project its own name:
+
+```bash
+pixi run rename invoices
+```
+
+This changes the name everywhere, including the Python package, the Keycloak realm and the S3 bucket. Leave "api" out of the name, since the Keycloak clients add their own `-api` and `-frontend`. Do it before starting the stack for the first time. The script then removes itself and this section.
+
+<!-- END_TEMPLATE -->
+
 ## Getting started
 
 You need [pixi](https://pixi.sh) and Docker.
@@ -59,9 +72,17 @@ The test users are disabled there, and mail goes to the real mail server instead
 2. It uploads the file to S3 with that form.
 3. It calls `POST /projects/{project_id}/upload/complete` with the same details and the form's `key`. The API checks the stored file against them and registers it. A file that doesn't match is deleted.
 
-`GET /files/{file_id}/url/download` returns a temporary download link.
+An upload that is never completed is deleted from S3 after a day. Compose sets this up as an expiry rule on `uploads/`; with a bucket of your own, add the same rule there.
 
-Uploading needs the write or admin role in the project's organization; downloading needs only membership.
+| Endpoint | What it does |
+|---|---|
+| `GET /projects/{project_id}/files` | Lists a project's files |
+| `GET /files/{file_id}` | Returns one file's details |
+| `GET /files/{file_id}/url/download` | Returns a temporary download link |
+| `DELETE /files/{file_id}` | Deletes a file, also from S3 |
+| `POST /projects/{project_id}/files/delete` | Deletes up to 1000 files of a project at once |
+
+Uploading and deleting need the write or admin role in the project's organization; everything else needs only membership.
 
 ## Development
 

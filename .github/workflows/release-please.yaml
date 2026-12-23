@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
 
+# Everything runs with the BOT_TOKEN secret, not the workflow's own token.
 permissions: {}
 
 jobs:
@@ -11,12 +12,9 @@ jobs:
     name: Update the release pull request or publish the release
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write # Creates the release, its tag and the release branch.
-      issues: write # Creates the labels release-please tracks its state with.
-      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
+          token: ${{ secrets.BOT_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

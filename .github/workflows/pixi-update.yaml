@@ -1,0 +1,38 @@
+name: Update dependencies
+
+# Updates pixi.lock to the newest versions pyproject.toml allows, in a pull request.
+# Raising the allowed versions themselves is done by hand.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays at 06:00 UTC.
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  update:
+    name: Update pixi.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.81.0
+          run-install: false
+      - name: Update the lock file and describe the changes
+        run: |
+          set -o pipefail
+          pixi update --json | pixi exec pixi-diff-to-markdown > "$RUNNER_TEMP/changes.md"
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
+          branch: update-pixi-lock
+          delete-branch: true
+          add-paths: pixi.lock
+          commit-message: "chore(deps): update pixi.lock"
+          title: "chore(deps): update pixi.lock"
+          body-path: ${{ runner.temp }}/changes.md
