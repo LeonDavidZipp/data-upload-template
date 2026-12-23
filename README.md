@@ -97,13 +97,7 @@ The tests start their own Postgres, so Docker must be running. S3 is mocked.
 | `pixi run migration 'add batches'` | Generate a migration from changes to the models |
 | `pixi run -e dev erd` | Update the diagram below from the models |
 
-`pixi task list` shows all tasks.
-
-### Releases
-
-Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), such as `feat: list a project's files`, which CI checks. Merge pull requests by squashing, so that each title becomes a commit on `main`. From these, release-please keeps a release pull request up to date, with the next version and the changelog; merging it publishes the release.
-
-Release-please needs a token in the repository secret `RELEASE_PLEASE_TOKEN`; with the workflow's own token, CI would not run on its pull requests. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for this repository only, with read and write access to contents, issues and pull requests, then add it under Settings → Secrets and variables → Actions. Note when it expires.
+`pixi task list` shows all tasks. Commits follow [Conventional Commits](https://www.conventionalcommits.org), from which release-please derives versions and the changelog.
 
 ## Architecture
 
