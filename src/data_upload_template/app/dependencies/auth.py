@@ -17,6 +17,7 @@ import structlog
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import PyJWTError
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from ...config import get_settings
@@ -26,7 +27,7 @@ from .db import OrganizationMembersDBDep, UsersDBDep
 
 logger = structlog.stdlib.get_logger(__name__)
 
-security = HTTPBearer(auto_error=True)
+security = HTTPBearer(scheme_name="Keycloak", auto_error=True)
 
 
 @cache
@@ -36,7 +37,7 @@ def get_jwks_client() -> jwt.PyJWKClient:
 
 
 def decode_token(token: str) -> dict[str, Any]:
-    """Verifies an access token's signature, issuer and audience.
+    """Verifies an access token's signature, issuer, audience and expiry.
 
     Raises:
         HTTPException: 401, if the token is invalid.
@@ -50,6 +51,7 @@ def decode_token(token: str) -> dict[str, Any]:
             algorithms=[settings.algorithm],
             issuer=settings.expected_issuer,
             audience=settings.expected_audience,
+            options={"require": ["exp"]},
         )
     except PyJWTError as exc:
         logger.warning(
@@ -63,9 +65,13 @@ def get_current_user(
 ) -> CurrentUser:
     """Returns the user the request's bearer token was issued to.
 
+    The email address must be verified. Users are added to organizations by it, so
+    otherwise anyone could claim somebody else's access by registering with their
+    address.
+
     Raises:
-        HTTPException: 401, if the token is invalid or lacks a subject or an
-            email address.
+        HTTPException: 401, if the token is invalid or lacks a subject or a
+            valid, verified email address.
     """
     payload = decode_token(credentials.credentials)
 
@@ -75,26 +81,31 @@ def get_current_user(
         raise _unauthorized("token has no 'sub' claim")
 
     email: str | None = payload.get("email")
-    username: str | None = payload.get("preferred_username")
-    if not email and username and "@" in username:
-        email = username
     if not email:
         logger.warning("jwt missing email claim", sub=sub)
         raise _unauthorized("token has no email address")
+    if payload.get("email_verified") is not True:
+        logger.warning("jwt email is not verified", sub=sub)
+        raise _unauthorized("email address is not verified")
 
     roles: list[str] = (
         payload.get("resource_access", {})
         .get(get_settings().expected_audience, {})
         .get("roles", [])
     )
-    return CurrentUser(
-        id=sub,
-        email=email,
-        name=payload.get("name"),
-        preferred_username=username,
-        groups=payload.get("groups", []),
-        roles=roles,
-    )
+    try:
+        return CurrentUser(
+            id=sub,
+            email=email,
+            name=payload.get("name"),
+            preferred_username=payload.get("preferred_username"),
+            groups=payload.get("groups", []),
+            roles=roles,
+        )
+    except ValidationError as exc:
+        invalid = [error["loc"] for error in exc.errors()]
+        logger.warning("jwt has invalid claims", sub=sub, claims=invalid)
+        raise _unauthorized("token has invalid claims") from exc
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]

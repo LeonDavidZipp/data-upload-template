@@ -307,6 +307,16 @@ class FileAlreadyRegisteredError(AppError):
         super().__init__("one of these uploads is already registered as a file")
 
 
+class DatabaseUnavailableError(AppError):
+    """Raised by the readiness check when the database cannot be reached."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+    def __init__(self) -> None:
+        """Initializes the error."""
+        super().__init__("database is unavailable")
+
+
 # Handlers
 
 

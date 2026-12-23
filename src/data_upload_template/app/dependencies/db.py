@@ -52,6 +52,7 @@ def get_organization_members_db() -> OrganizationMembersDB:
     return OrganizationMembersDB(get_engine())
 
 
+EngineDep = Annotated[Engine, Depends(get_engine)]
 FilesDBDep = Annotated[FilesDB, Depends(get_files_db)]
 UsersDBDep = Annotated[UsersDB, Depends(get_users_db)]
 OrganizationsDBDep = Annotated[OrganizationsDB, Depends(get_organizations_db)]

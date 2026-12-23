@@ -5,6 +5,8 @@
 **/.pytest_cache
 **/.ruff_cache
 **/.hypothesis
+.coverage
+htmlcov/
 
 # vscode
 **/.DS_Store
@@ -14,3 +16,4 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example

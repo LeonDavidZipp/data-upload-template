@@ -278,16 +278,25 @@ def test_list_organization_nonexistent_is_empty(files_db: FilesDB):
 def test_delete_many_removes_only_those_files(files_db: FilesDB, project_id: uuid.UUID):
     first, second, third = _create_files(files_db, project_id, 3)
 
-    deleted = files_db.delete_many([first.id, third.id])
+    deleted = files_db.delete_many(project_id, [first.id, third.id])
 
-    assert set(deleted) == {first.id, third.id}
+    assert deleted == {first.id: first.key, third.id: third.key}
     assert _ids(files_db.list_project(project_id).items) == [second.id]
 
 
 def test_delete_many_ignores_nonexistent_ids(files_db: FilesDB, project_id: uuid.UUID):
     [file] = _create_files(files_db, project_id, 1)
 
-    assert files_db.delete_many([uuid.uuid4(), file.id]) == [file.id]
+    deleted = files_db.delete_many(project_id, [uuid.uuid4(), file.id])
+
+    assert deleted == {file.id: file.key}
+
+
+def test_delete_many_ignores_files_of_other_projects(
+    files_db: FilesDB, project_id: uuid.UUID, other_file: File
+):
+    assert files_db.delete_many(project_id, [other_file.id]) == {}
+    assert files_db.get(other_file.id) is not None
 
 
 def test_delete_many_without_ids_deletes_nothing(
@@ -295,5 +304,5 @@ def test_delete_many_without_ids_deletes_nothing(
 ):
     _create_files(files_db, project_id, 1)
 
-    assert files_db.delete_many([]) == []
+    assert files_db.delete_many(project_id, []) == {}
     assert files_db.list_project(project_id).total == 1

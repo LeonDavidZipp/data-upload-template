@@ -57,9 +57,11 @@ def _upload(
     return form["fields"]["key"]
 
 
-def _store_file(files_db: FilesDB, s3: S3, project_id: uuid.UUID) -> File:
+def _store_file(
+    files_db: FilesDB, s3: S3, project_id: uuid.UUID, name: str = "data.csv"
+) -> File:
     """Stores and records a file without going through the endpoints."""
-    key = f"files/{project_id}/data.csv"
+    key = f"files/{project_id}/{name}"
     s3.upload(key, CSV)
     return files_db.create(
         project_id,
@@ -300,3 +302,160 @@ def test_download_url_for_nonexistent_file(api: TestClient):
         api.get(f"/files/{uuid.uuid4()}/url/download").status_code
         == status.HTTP_403_FORBIDDEN
     )
+
+
+# --- list_files -----------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("read_role", "file")
+def test_list_returns_only_files_of_the_project(api: TestClient, other_file: File):
+    response = api.get(f"/projects/{other_file.project_id}/files")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert [FileRead(**listed) for listed in response.json()] == [
+        FileRead.model_validate(other_file)
+    ]
+
+
+def test_list_pages_newest_first(
+    api: TestClient, files_db: FilesDB, project_id: uuid.UUID
+):
+    for name in "ABC":
+        files_db.create(
+            project_id,
+            key=name,
+            size_bytes=len(CSV),
+            content_hash=sha256(CSV).hexdigest(),
+            filename=name,
+        )
+
+    response = api.get(
+        f"/projects/{project_id}/files", params={"limit": 2, "offset": 1}
+    )
+
+    assert [listed["filename"] for listed in response.json()] == ["B", "A"]
+
+
+def test_list_is_denied_outside_organization(
+    api: TestClient, other_project_id: uuid.UUID
+):
+    response = api.get(f"/projects/{other_project_id}/files")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+# --- get_file -------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("read_role")
+def test_get_returns_file(api: TestClient, other_file: File):
+    response = api.get(f"/files/{other_file.id}")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert FileRead(**response.json()) == FileRead.model_validate(other_file)
+
+
+def test_get_is_denied_outside_organization(api: TestClient, other_file: File):
+    response = api.get(f"/files/{other_file.id}")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+# --- delete_file ----------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("write_role")
+def test_delete_removes_record_and_content(
+    api: TestClient, files_db: FilesDB, s3: S3, other_project_id: uuid.UUID
+):
+    file = _store_file(files_db, s3, other_project_id)
+
+    response = api.delete(f"/files/{file.id}")
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    assert files_db.get(file.id) is None
+    with pytest.raises(S3ObjectNotFoundError):
+        s3.download(file.key)
+
+
+@pytest.mark.usefixtures("read_role")
+def test_delete_is_denied_without_write_role(
+    api: TestClient, files_db: FilesDB, s3: S3, other_project_id: uuid.UUID
+):
+    file = _store_file(files_db, s3, other_project_id)
+
+    response = api.delete(f"/files/{file.id}")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert files_db.get(file.id) is not None
+    assert s3.download(file.key) == CSV
+
+
+# --- delete_files ---------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("write_role")
+def test_delete_many_removes_records_and_content(
+    api: TestClient, files_db: FilesDB, s3: S3, other_project_id: uuid.UUID
+):
+    files = [
+        _store_file(files_db, s3, other_project_id, name)
+        for name in ("a.csv", "b.csv", "kept.csv")
+    ]
+    ids = [str(file.id) for file in files]
+
+    response = api.post(
+        f"/projects/{other_project_id}/files/delete", json={"file_ids": ids[:2]}
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert set(response.json()) == set(ids[:2])
+    [kept] = files_db.list_project(other_project_id).items
+    assert str(kept.id) == ids[2]
+    assert s3.download(kept.key) == CSV
+    for file in files[:2]:
+        with pytest.raises(S3ObjectNotFoundError):
+            s3.download(file.key)
+
+
+def test_delete_many_ignores_files_of_other_projects(
+    api: TestClient,
+    files_db: FilesDB,
+    s3: S3,
+    project_id: uuid.UUID,
+    other_project_id: uuid.UUID,
+):
+    file = _store_file(files_db, s3, other_project_id)
+
+    response = api.post(
+        f"/projects/{project_id}/files/delete", json={"file_ids": [str(file.id)]}
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == []
+    assert files_db.get(file.id) is not None
+    assert s3.download(file.key) == CSV
+
+
+@pytest.mark.usefixtures("read_role")
+def test_delete_many_is_denied_without_write_role(
+    api: TestClient, files_db: FilesDB, other_file: File
+):
+    response = api.post(
+        f"/projects/{other_file.project_id}/files/delete",
+        json={"file_ids": [str(other_file.id)]},
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert files_db.get(other_file.id) is not None
+
+
+@pytest.mark.parametrize("count", [0, 1001])
+def test_delete_many_limits_number_of_files(
+    api: TestClient, project_id: uuid.UUID, count: int
+):
+    ids = [str(uuid.uuid4()) for _ in range(count)]
+
+    response = api.post(f"/projects/{project_id}/files/delete", json={"file_ids": ids})
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

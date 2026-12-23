@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Formatting and linting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.81.0
+          environments: dev
+      - name: Check formatting
+        run: pixi run -e dev format-check
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: pixi run -e dev lint
+
+  test:
+    name: Tests and coverage
+    needs: lint
+    runs-on: ubuntu-latest # Has Docker, which the tests start Postgres with.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.81.0
+          environments: dev
+      - name: Run tests
+        run: pixi run -e dev coverage
+      - name: Show coverage in the run's summary
+        if: ${{ !cancelled() }}
+        run: |
+          echo "## Test coverage" >> "$GITHUB_STEP_SUMMARY"
+          pixi run -e dev python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the line-by-line report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-html
+          path: htmlcov/
+          retention-days: 7

@@ -1,0 +1,16 @@
+# The public entrance in production, used by compose.prod.yaml. Caddy gets the
+# certificates by itself and redirects HTTP to HTTPS.
+
+api.{$DOMAIN} {
+	reverse_proxy app:8000
+}
+
+auth.{$DOMAIN} {
+	reverse_proxy keycloak:8080
+}
+
+# Browsers upload and download files here directly, with links the API signed.
+# The signature covers the host name, which Caddy passes on unchanged.
+s3.{$DOMAIN} {
+	reverse_proxy rustfs:9000
+}
