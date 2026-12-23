@@ -68,7 +68,7 @@ services:
     restart: unless-stopped
 
   rustfs:
-    image: rustfs/rustfs:1.0.5
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
@@ -96,7 +96,7 @@ services:
     restart: unless-stopped
 
   rustfs-permissions:
-    image: alpine:3.22
+    image: alpine:3.25
     command: chown -R 10001:10001 /data /logs
     volumes:
       - rustfs-data:/data
@@ -104,7 +104,7 @@ services:
     network_mode: none
 
   create-bucket:
-    image: amazon/aws-cli:2.27.0
+    image: amazon/aws-cli:2.44.1
     environment:
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
@@ -131,7 +131,7 @@ services:
         condition: service_healthy
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
+    image: quay.io/keycloak/keycloak:26.8@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     # Dev mode: plain HTTP, no hostname setup. Production needs `start` with TLS.
     # Imports the realm in keycloak/ on first start; an existing realm is kept.
     command: ["start-dev", "--import-realm"]
