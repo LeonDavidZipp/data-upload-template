@@ -3,7 +3,6 @@ name: Workflow security
 on:
   pull_request:
     branches: [main]
-    paths: [".github/**"]
 
 permissions:
   contents: read

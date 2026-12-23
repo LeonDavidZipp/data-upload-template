@@ -3,6 +3,9 @@ name: Docker
 on:
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 5 */2 * *" # Odd days of the month, 05:00 UTC.
+  workflow_dispatch:
 
 permissions:
   contents: read
