@@ -131,6 +131,12 @@ class UserRead(BaseRead[User]):
 class Organization(UuidMixin, TimestampMixin, BaseTable):
     __tablename__ = "organizations"
 
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    root_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
 
@@ -148,6 +154,8 @@ class OrganizationRead(BaseRead[Organization]):
     """Every column of :class:`Organization`."""
 
     id: uuid.UUID
+    parent_id: uuid.UUID | None
+    root_id: uuid.UUID | None
     name: str
     description: str | None
     created_at: datetime
