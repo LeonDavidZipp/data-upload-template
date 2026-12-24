@@ -1,12 +1,26 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import CTE, literal, select
+from sqlalchemy import CTE, ColumnElement, false, literal, select, true, update
 from sqlalchemy.sql.base import ReadOnlyColumnCollection
 from sqlalchemy.sql.elements import KeyedColumnElement
 
 from .base import BaseDB, Page, given
 from .models import Organization, OrganizationMember, OrganizationRole
+
+
+class CircularHierarchyError(Exception):
+    """Raised when a move would make an organization its own ancestor.
+
+    Attributes:
+        id: The organization that was to be moved.
+        parent_id: The parent it was to be moved under.
+    """
+
+    def __init__(self, id: uuid.UUID, parent_id: uuid.UUID) -> None:
+        self.id = id
+        self.parent_id = parent_id
+        super().__init__(f"organization {id} cannot be placed under {parent_id}")
 
 
 class OrganizationsDB(BaseDB):
@@ -89,22 +103,48 @@ class OrganizationsDB(BaseDB):
     ) -> Organization | None:
         """Moves an organization to another place in the hierarchy.
 
-        Both fields are always written, so ``None`` really sets them to ``NULL``:
-        a ``parent_id`` of ``None`` makes the organization a top-level one.
-        Neither cycles nor the roots of the organizations below it are checked or
-        updated here.
+        The organizations below it move along. Their ``root_id`` is not updated,
+        so keep moves within one hierarchy.
+
+        The cycle check and the move are one statement. Only if it changes nothing
+        does a second one find out why.
 
         Args:
-            id: The organization's id.
-            parent_id: The organization it is to sit directly below, or ``None``.
-            root_id: The top-level organization of its new hierarchy.
+            id: The organization to move.
+            parent_id: The organization it is to sit directly below, or ``None`` to
+                make it a top-level organization.
+            root_id: The top-level organization of its new hierarchy; ``None``
+                exactly when ``parent_id`` is.
 
         Returns:
             The moved organization, or ``None`` if it does not exist.
-        """
 
-        values = {"parent_id": parent_id, "root_id": root_id}
-        self._update(Organization, [Organization.id == id], values)
+        Raises:
+            ValueError: If only one of ``parent_id`` and ``root_id`` is ``None``.
+            CircularHierarchyError: If the new parent is the organization itself or
+                lies below it.
+            sqlalchemy.exc.IntegrityError: If the new parent or root does not exist.
+        """
+        if (parent_id is None) != (root_id is None):
+            raise ValueError(
+                "parent_id and root_id must both be given, or both be None, "
+                f"not {parent_id} and {root_id}"
+            )
+        statement = (
+            update(Organization)
+            .where(Organization.id == id, ~_is_circular(id, parent_id))
+            .values(parent_id=parent_id, root_id=root_id)
+            .returning(Organization)
+        )
+        with self._sessions.begin() as session:
+            moved = session.scalar(statement)
+            if (
+                moved is None
+                and session.get(Organization, id) is not None
+                and parent_id is not None
+            ):
+                raise CircularHierarchyError(id, parent_id)
+            return moved
 
     def get(self, id: uuid.UUID) -> Organization | None:
         """Returns one organization.
@@ -132,7 +172,7 @@ class OrganizationsDB(BaseDB):
             The organizations, level by level and oldest first within a level;
             empty if it has none or does not exist.
         """
-        tree = _tree(id, max_depth)
+        tree = _child_tree(id, max_depth)
         query = (
             select(Organization)
             .join(tree, Organization.id == tree.c.id)
@@ -158,12 +198,57 @@ class OrganizationsDB(BaseDB):
             The ids, in the same order as :meth:`list_children`; empty if it has
             none or does not exist.
         """
-        tree = _tree(id, max_depth)
+        tree = _child_tree(id, max_depth)
         query = (
             select(Organization.id)
             .join(tree, Organization.id == tree.c.id)
             .order_by(tree.c.depth, Organization.created_at, Organization.id)
         )
+        with self._sessions() as session:
+            return list(session.scalars(query))
+
+    def list_parents(
+        self, id: uuid.UUID, *, max_depth: int | None = None
+    ) -> list[Organization]:
+        """Lists the organizations above one, closest first.
+
+        Args:
+            id: The organization whose ancestors to list. It is not included.
+            max_depth: How many levels up to go: 1 lists only its parent. ``None``
+                lists all levels, up to the top-level organization.
+
+        Returns:
+            The organizations, from its parent to the top; empty if it is a
+            top-level organization or does not exist.
+        """
+        tree = _parent_tree(id, max_depth)
+        query = (
+            select(Organization)
+            .join(tree, Organization.id == tree.c.id)
+            .order_by(tree.c.depth)
+        )
+        with self._sessions() as session:
+            return list(session.scalars(query))
+
+    def list_parent_ids(
+        self, id: uuid.UUID, *, max_depth: int | None = None
+    ) -> list[uuid.UUID]:
+        """Returns the ids of the organizations above one, closest first.
+
+        Like :meth:`list_parents`, but reads only the ids, for example to check
+        whether a user has a role in any of them.
+
+        Args:
+            id: The organization whose ancestors to find. It is not included.
+            max_depth: How many levels up to go: 1 finds only its parent. ``None``
+                finds all levels, up to the top-level organization.
+
+        Returns:
+            The ids, in the same order as :meth:`list_parents`; empty if it is a
+            top-level organization or does not exist.
+        """
+        tree = _parent_tree(id, max_depth)
+        query = select(tree.c.id).order_by(tree.c.depth)
         with self._sessions() as session:
             return list(session.scalars(query))
 
@@ -199,10 +284,48 @@ class OrganizationsDB(BaseDB):
         return self._delete(Organization, [Organization.id == id])
 
 
-def _tree(
+def _is_circular(id: uuid.UUID, parent_id: uuid.UUID | None) -> ColumnElement[bool]:
+    """Builds a condition that is true if a parent would make a cycle.
+
+    That is the case if the new parent is the organization itself or lies below
+    it: the organization would then be its own ancestor. The check walks up from
+    the new parent, which reads one row per level, rather than the whole subtree.
+
+    Being an expression, it can be part of the statement that sets the parent:
+
+    ```python
+    update(Organization).where(Organization.id == id, ~_is_circular(id, parent_id))
+    ```
+
+    Args:
+        id: The organization to move.
+        parent_id: Its new parent; ``None`` makes it a top-level organization.
+    """
+    if parent_id is None:
+        return false()
+    if parent_id == id:
+        return true()
+    ancestors = _parent_tree(parent_id, None)
+    return select(ancestors.c.id).where(ancestors.c.id == id).exists()
+
+
+def _child_tree(
     id: uuid.UUID, max_depth: int | None
 ) -> CTE[ReadOnlyColumnCollection[str, KeyedColumnElement[Any]]]:
     """Builds a recursive query of the organizations below one.
+
+    It starts with the organization's children, then repeatedly adds the children
+    of what it found so far. In plain SQL:
+
+    ```sql
+    WITH RECURSIVE tree(id, depth) AS (
+        SELECT id, 1 FROM organizations WHERE parent_id = :id
+      UNION ALL
+        SELECT o.id, t.depth + 1
+        FROM organizations o JOIN tree t ON o.parent_id = t.id
+        WHERE t.depth < :max_depth  -- only with a max_depth
+    )
+    ```
 
     Args:
         id: The organization to start from. It is not included.
@@ -223,4 +346,48 @@ def _tree(
     )
     if max_depth is not None:
         step = step.where(parent.c.depth < max_depth)
+    return tree.union_all(step)
+
+
+def _parent_tree(
+    id: uuid.UUID, max_depth: int | None
+) -> CTE[ReadOnlyColumnCollection[str, KeyedColumnElement[Any]]]:
+    """Builds a recursive query of the organizations above one.
+
+    It starts with the organization's parent, then repeatedly adds the parent of
+    the last one found, until it reaches the top. In plain SQL:
+
+    ```sql
+    WITH RECURSIVE parent_tree(id, depth) AS (
+        SELECT parent_id, 1 FROM organizations
+        WHERE id = :id AND parent_id IS NOT NULL
+      UNION ALL
+        SELECT o.parent_id, t.depth + 1
+        FROM organizations o JOIN parent_tree t ON o.id = t.id
+        WHERE o.parent_id IS NOT NULL
+          AND t.depth < :max_depth  -- only with a max_depth
+    )
+    ```
+
+    Args:
+        id: The organization to start from. It is not included.
+        max_depth: How many levels up to go; ``None`` for all.
+
+    Returns:
+        A common table expression with the columns ``id`` and ``depth``, where the
+        organization's parent has depth 1, its parent 2, and so on.
+    """
+    tree = (
+        select(Organization.parent_id.label("id"), literal(1).label("depth"))
+        .where(Organization.id == id, Organization.parent_id.is_not(None))
+        .cte("parent_tree", recursive=True)
+    )
+    child = tree.alias()
+    step = (
+        select(Organization.parent_id, child.c.depth + 1)
+        .join(child, Organization.id == child.c.id)
+        .where(Organization.parent_id.is_not(None))
+    )
+    if max_depth is not None:
+        step = step.where(child.c.depth < max_depth)
     return tree.union_all(step)

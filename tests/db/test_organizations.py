@@ -1,4 +1,5 @@
 import uuid
+from typing import NamedTuple
 
 import pytest
 import sqlalchemy as sa
@@ -16,7 +17,33 @@ from data_upload_template.db import (
     User,
     UsersDB,
 )
+from data_upload_template.db.organizations import CircularHierarchyError
 from tests._db import database_time
+
+
+class Tree(NamedTuple):
+    """A small hierarchy: ``root`` has ``child`` and then ``sibling`` below it, and
+    ``grandchild`` sits below ``child``."""
+
+    root: Organization
+    child: Organization
+    sibling: Organization
+    grandchild: Organization
+
+
+@pytest.fixture
+def tree(organizations_db: OrganizationsDB, user_id: uuid.UUID) -> Tree:
+    root = organizations_db.create("Root", admin_id=user_id)
+
+    def below(parent: Organization, name: str) -> Organization:
+        return organizations_db.create(
+            name, admin_id=user_id, parent_id=parent.id, root_id=root.id
+        )
+
+    child = below(root, "Child")
+    sibling = below(root, "Sibling")
+    return Tree(root, child, sibling, below(child, "Grandchild"))
+
 
 # --- create ---------------------------------------------------------------------------
 
@@ -98,6 +125,28 @@ def test_create_with_nonexistent_admin_creates_nothing(
 ):
     with pytest.raises(IntegrityError):
         organizations_db.create("Acme", admin_id=uuid.uuid4())
+
+    assert organizations_db.list().total == 0
+
+
+def test_create_stores_parent_and_root(
+    organizations_db: OrganizationsDB, user_id: uuid.UUID, tree: Tree
+):
+    created = organizations_db.create(
+        "Team", admin_id=user_id, parent_id=tree.child.id, root_id=tree.root.id
+    )
+
+    stored = organizations_db.get(created.id)
+    assert stored is not None
+    assert stored.parent_id == tree.child.id
+    assert stored.root_id == tree.root.id
+
+
+def test_create_with_nonexistent_parent_raises(
+    organizations_db: OrganizationsDB, user_id: uuid.UUID
+):
+    with pytest.raises(IntegrityError):
+        organizations_db.create("Team", admin_id=user_id, parent_id=uuid.uuid4())
 
     assert organizations_db.list().total == 0
 
@@ -189,6 +238,184 @@ def test_update_to_too_long_name_raises(
     assert unchanged.name == organization.name
 
 
+# --- move -----------------------------------------------------------------------------
+
+
+def test_move_places_organization_under_another(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    moved = organizations_db.move(
+        tree.grandchild.id, parent_id=tree.sibling.id, root_id=tree.root.id
+    )
+
+    stored = organizations_db.get(tree.grandchild.id)
+    for organization in (moved, stored):
+        assert organization is not None
+        assert organization.parent_id == tree.sibling.id
+        assert organization.root_id == tree.root.id
+
+
+def test_move_to_the_top_clears_the_parent(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    moved = organizations_db.move(tree.child.id, parent_id=None, root_id=None)
+
+    assert moved is not None
+    assert moved.parent_id is None
+    assert organizations_db.list_parents(tree.child.id) == []
+
+
+def test_move_takes_the_organizations_below_along(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    organizations_db.move(
+        tree.child.id, parent_id=tree.sibling.id, root_id=tree.root.id
+    )
+
+    assert organizations_db.list_parent_ids(tree.grandchild.id) == [
+        tree.child.id,
+        tree.sibling.id,
+        tree.root.id,
+    ]
+
+
+@pytest.mark.parametrize("new_parent", ["root", "child", "grandchild"])
+def test_move_below_itself_raises(
+    organizations_db: OrganizationsDB, tree: Tree, new_parent: str
+):
+    parent: Organization = getattr(tree, new_parent)
+
+    with pytest.raises(CircularHierarchyError) as excinfo:
+        organizations_db.move(tree.root.id, parent_id=parent.id, root_id=tree.root.id)
+
+    assert excinfo.value.id == tree.root.id
+    assert excinfo.value.parent_id == parent.id
+    unchanged = organizations_db.get(tree.root.id)
+    assert unchanged is not None
+    assert unchanged.parent_id is None
+
+
+@pytest.mark.parametrize("missing", ["parent_id", "root_id"])
+def test_move_needs_parent_and_root_together(
+    organizations_db: OrganizationsDB, tree: Tree, missing: str
+):
+    values = {"parent_id": tree.sibling.id, "root_id": tree.root.id} | {missing: None}
+
+    with pytest.raises(ValueError):
+        organizations_db.move(tree.child.id, **values)
+
+    unchanged = organizations_db.get(tree.child.id)
+    assert unchanged is not None
+    assert unchanged.parent_id == tree.root.id
+
+
+def test_move_nonexistent_returns_none(organizations_db: OrganizationsDB, tree: Tree):
+    moved = organizations_db.move(
+        uuid.uuid4(), parent_id=tree.root.id, root_id=tree.root.id
+    )
+
+    assert moved is None
+
+
+def test_move_under_nonexistent_parent_raises(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    with pytest.raises(IntegrityError):
+        organizations_db.move(
+            tree.child.id, parent_id=uuid.uuid4(), root_id=tree.root.id
+        )
+
+    unchanged = organizations_db.get(tree.child.id)
+    assert unchanged is not None
+    assert unchanged.parent_id == tree.root.id
+
+
+# --- list_children and list_child_ids -------------------------------------------------
+
+
+def test_list_children_lists_all_levels_closest_first(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    children = organizations_db.list_children(tree.root.id)
+
+    assert _ids(children) == [tree.child.id, tree.sibling.id, tree.grandchild.id]
+
+
+@pytest.mark.parametrize(
+    ("max_depth", "expected"),
+    [(1, ["child", "sibling"]), (2, ["child", "sibling", "grandchild"])],
+)
+def test_list_children_stops_at_max_depth(
+    organizations_db: OrganizationsDB, tree: Tree, max_depth: int, expected: list[str]
+):
+    children = organizations_db.list_children(tree.root.id, max_depth=max_depth)
+
+    assert _ids(children) == [getattr(tree, name).id for name in expected]
+
+
+def test_list_children_of_organization_without_any(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    assert organizations_db.list_children(tree.grandchild.id) == []
+
+
+def test_list_children_of_nonexistent_organization(
+    organizations_db: OrganizationsDB,
+):
+    assert organizations_db.list_children(uuid.uuid4()) == []
+
+
+@pytest.mark.parametrize("max_depth", [1, None])
+def test_list_child_ids_matches_list_children(
+    organizations_db: OrganizationsDB, tree: Tree, max_depth: int | None
+):
+    children = organizations_db.list_children(tree.root.id, max_depth=max_depth)
+
+    ids = organizations_db.list_child_ids(tree.root.id, max_depth=max_depth)
+
+    assert ids == _ids(children)
+
+
+# --- list_parents and list_parent_ids -------------------------------------------------
+
+
+def test_list_parents_lists_up_to_the_top(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    parents = organizations_db.list_parents(tree.grandchild.id)
+
+    assert _ids(parents) == [tree.child.id, tree.root.id]
+
+
+def test_list_parents_stops_at_max_depth(organizations_db: OrganizationsDB, tree: Tree):
+    parents = organizations_db.list_parents(tree.grandchild.id, max_depth=1)
+
+    assert _ids(parents) == [tree.child.id]
+
+
+def test_list_parents_of_top_level_organization(
+    organizations_db: OrganizationsDB, tree: Tree
+):
+    assert organizations_db.list_parents(tree.root.id) == []
+
+
+def test_list_parents_of_nonexistent_organization(
+    organizations_db: OrganizationsDB,
+):
+    assert organizations_db.list_parents(uuid.uuid4()) == []
+
+
+@pytest.mark.parametrize("max_depth", [1, None])
+def test_list_parent_ids_matches_list_parents(
+    organizations_db: OrganizationsDB, tree: Tree, max_depth: int | None
+):
+    parents = organizations_db.list_parents(tree.grandchild.id, max_depth=max_depth)
+
+    ids = organizations_db.list_parent_ids(tree.grandchild.id, max_depth=max_depth)
+
+    assert ids == _ids(parents)
+
+
 # --- list -----------------------------------------------------------------------------
 
 
@@ -239,6 +466,10 @@ def test_delete_removes_everything_in_the_organization(
 
 
 # --- helpers --------------------------------------------------------------------------
+
+
+def _ids(organizations: list[Organization]) -> list[uuid.UUID]:
+    return [organization.id for organization in organizations]
 
 
 def _count(

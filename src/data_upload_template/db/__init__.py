@@ -24,7 +24,7 @@ from .organization_members import (
     UserOrganization,
     VisibleOrganization,
 )
-from .organizations import OrganizationsDB
+from .organizations import CircularHierarchyError, OrganizationsDB
 from .projects import ProjectsDB
 from .schemas import BaseSchema, TimestampSchema
 from .users import CurrentUser, UsersDB
@@ -36,6 +36,7 @@ __all__ = [
     "BaseRead",
     "BaseSchema",
     "BaseTable",
+    "CircularHierarchyError",
     "CurrentUser",
     "File",
     "FileRead",
