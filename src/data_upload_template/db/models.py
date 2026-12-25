@@ -3,11 +3,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Enum, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -64,6 +64,27 @@ class TimestampMixin(BaseMixin):
     )
 
 
+Name = Annotated[str, Field(min_length=1, max_length=255)]
+"""A short, human-readable name, as stored in a ``String(255)`` column."""
+
+Filename = Annotated[str, Field(min_length=1, max_length=255)]
+"""A file's name, as stored in :attr:`File.filename`."""
+
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+"""A SHA-256 digest as 64 lowercase hex characters, as in :attr:`File.content_hash`."""
+
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        max_length=255,
+        pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$",
+    ),
+]
+"""An email address, stored in lower case as in :attr:`User.email`."""
+
+
 class BaseRead[T: BaseTable](BaseModel):
     """Base class for the API's view of a table.
 
@@ -116,7 +137,7 @@ class UserRead(BaseRead[User]):
 
     id: uuid.UUID
     keycloak_id: str
-    email: str
+    email: Email
     name: str | None
     preferred_username: str | None
     created_at: datetime
@@ -156,7 +177,7 @@ class OrganizationRead(BaseRead[Organization]):
     id: uuid.UUID
     parent_id: uuid.UUID | None
     root_id: uuid.UUID | None
-    name: str
+    name: Name
     description: str | None
     created_at: datetime
     updated_at: datetime
@@ -254,7 +275,7 @@ class ProjectRead(BaseRead[Project]):
 
     id: uuid.UUID
     organization_id: uuid.UUID
-    name: str
+    name: Name
     description: str | None
     created_at: datetime
     updated_at: datetime
@@ -302,9 +323,9 @@ class FileRead(BaseRead[File]):
     id: uuid.UUID
     project_id: uuid.UUID
     key: str
-    filename: str | None
+    filename: Filename | None
     content_type: str | None
-    content_hash: str
+    content_hash: Sha256
     size_bytes: int
     created_at: datetime
     updated_at: datetime

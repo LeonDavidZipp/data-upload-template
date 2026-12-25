@@ -1,28 +1,18 @@
 import uuid
-from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from .base import BaseDB, Page
-from .models import User
-
-EmailStr = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$",
-    ),
-]
+from .models import Email, User
 
 
 class CurrentUser(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str = Field(..., description="Keycloak sub claim")
-    email: EmailStr = Field(..., description="User's verified email address")
+    email: Email = Field(..., description="User's verified email address")
     name: str | None = None
     preferred_username: str | None = None
     groups: list[str] = Field(default_factory=list)

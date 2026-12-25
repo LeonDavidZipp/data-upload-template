@@ -13,7 +13,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 
-from ...db import Member, OrganizationMembersDB, OrganizationRole, User
+from ...db import Email, Member, OrganizationMembersDB, OrganizationRole, User
 from ..dependencies import (
     OrganizationAccessDep,
     OrganizationAdminDep,
@@ -48,7 +48,7 @@ class MemberProfile(BaseModel):
     """A member of an organization."""
 
     user_id: uuid.UUID
-    email: str
+    email: Email
     name: str | None
     preferred_username: str | None
     role: OrganizationRole
@@ -103,7 +103,7 @@ def list_members(
 class MemberAdd(BaseModel):
     """Body of an add-member request."""
 
-    email: str
+    email: Email
     role: OrganizationRole = OrganizationRole.READ
 
 

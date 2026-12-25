@@ -11,15 +11,16 @@ departments, unless made one there too.
 """
 
 import uuid
-from datetime import datetime
 from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 
 from ...db import (
+    Name,
     Organization,
     OrganizationMembersDB,
+    OrganizationRead,
     OrganizationRole,
     OrganizationsDB,
     UserOrganization,
@@ -53,7 +54,7 @@ _NO_PARENT: dict[int | str, dict[str, Any]] = _NO_ACCESS | {
 class OrganizationCreate(BaseModel):
     """Body of a create-organization request."""
 
-    name: str = Field(min_length=1, max_length=255)
+    name: Name
     description: str | None = None
     parent_id: uuid.UUID | None = Field(
         default=None,
@@ -61,67 +62,28 @@ class OrganizationCreate(BaseModel):
     )
 
 
-class OrganizationRead(BaseModel):
+class OrganizationWithRole(OrganizationRead):
     """An organization, with the signed-in user's role in it.
 
     ``role`` is ``null`` only in ``GET /organizations/all``, for those the user
     is not a member of.
     """
 
-    id: uuid.UUID
-    parent_id: uuid.UUID | None
-    root_id: uuid.UUID | None
-    name: str
-    description: str | None
     role: OrganizationRole | None
-    created_at: datetime
-    updated_at: datetime
 
     @classmethod
-    def from_db(cls, organization: Organization, role: OrganizationRole | None) -> Self:
+    def from_role(
+        cls, organization: Organization, role: OrganizationRole | None
+    ) -> Self:
         """Builds the response from an organization and the user's role."""
-        return cls(
-            id=organization.id,
-            parent_id=organization.parent_id,
-            root_id=organization.root_id,
-            name=organization.name,
-            description=organization.description,
-            role=role,
-            created_at=organization.created_at,
-            updated_at=organization.updated_at,
-        )
+        return cls(**OrganizationRead.from_db(organization).model_dump(), role=role)
 
     @classmethod
     def from_membership(
         cls, membership: UserOrganization | VisibleOrganization
     ) -> Self:
         """Builds the response from an organization as the user sees it."""
-        return cls.from_db(membership.organization, membership.role)
-
-
-class OrganizationNode(BaseModel):
-    """An organization's place in its tree, without the user's role in it."""
-
-    id: uuid.UUID
-    parent_id: uuid.UUID | None
-    root_id: uuid.UUID | None
-    name: str
-    description: str | None
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_db(cls, organization: Organization) -> Self:
-        """Builds the response from an organization."""
-        return cls(
-            id=organization.id,
-            parent_id=organization.parent_id,
-            root_id=organization.root_id,
-            name=organization.name,
-            description=organization.description,
-            created_at=organization.created_at,
-            updated_at=organization.updated_at,
-        )
+        return cls.from_role(membership.organization, membership.role)
 
 
 MaxDepth = Annotated[
@@ -137,7 +99,7 @@ def create_organization(
     user: UserDep,
     organizations_db: OrganizationsDBDep,
     organization_members_db: OrganizationMembersDBDep,
-) -> OrganizationRead:
+) -> OrganizationWithRole:
     """Creates an organization with the signed-in user as its admin.
 
     Args:
@@ -164,7 +126,7 @@ def create_organization(
         parent_id=request.parent_id,
         root_id=root_id,
     )
-    return OrganizationRead.from_db(organization, OrganizationRole.ADMIN)
+    return OrganizationWithRole.from_role(organization, OrganizationRole.ADMIN)
 
 
 @organizations_router.get("")
@@ -173,7 +135,7 @@ def list_organizations(
     organization_members_db: OrganizationMembersDBDep,
     limit: Limit = 50,
     offset: Offset = 0,
-) -> list[OrganizationRead]:
+) -> list[OrganizationWithRole]:
     """Lists the organizations the signed-in user is a member of, by name.
 
     Args:
@@ -186,7 +148,7 @@ def list_organizations(
     memberships = organization_members_db.list_user_organizations(
         user.id, limit=limit, offset=offset
     )
-    return [OrganizationRead.from_membership(m) for m in memberships]
+    return [OrganizationWithRole.from_membership(m) for m in memberships]
 
 
 @organizations_router.get("/all")
@@ -195,7 +157,7 @@ def list_visible_organizations(
     organization_members_db: OrganizationMembersDBDep,
     limit: Limit = 50,
     offset: Offset = 0,
-) -> list[OrganizationRead]:
+) -> list[OrganizationWithRole]:
     """Lists every organization by name, so users can see which exist.
 
     Those the user is not a member of come with ``role`` set to ``null``, and
@@ -213,7 +175,7 @@ def list_visible_organizations(
     visible = organization_members_db.list_visible_organizations(
         user.id, limit=limit, offset=offset
     )
-    return [OrganizationRead.from_membership(o) for o in visible]
+    return [OrganizationWithRole.from_membership(o) for o in visible]
 
 
 @organizations_router.get("/{organization_id}", responses=_NO_ACCESS)
@@ -221,7 +183,7 @@ def get_organization(
     organization_id: uuid.UUID,
     user: UserDep,
     organization_members_db: OrganizationMembersDBDep,
-) -> OrganizationRead:
+) -> OrganizationWithRole:
     """Returns one of the signed-in user's organizations.
 
     Args:
@@ -239,13 +201,13 @@ def get_organization(
     )
     if membership is None:
         raise AccessDeniedError("organization", organization_id)
-    return OrganizationRead.from_membership(membership)
+    return OrganizationWithRole.from_membership(membership)
 
 
 class OrganizationUpdate(BaseModel):
     """Body of an update-organization request; omitted fields are left unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+    name: Name | None = None
     description: str | None = None
 
 
@@ -255,7 +217,7 @@ def update_organization(
     request: OrganizationUpdate,
     role: OrganizationAdminDep,
     organizations_db: OrganizationsDBDep,
-) -> OrganizationRead:
+) -> OrganizationWithRole:
     """Updates an organization's name or description; needs the admin role.
 
     Args:
@@ -275,7 +237,7 @@ def update_organization(
     )
     if organization is None:
         raise OrganizationNotFoundError(organization_id)
-    return OrganizationRead.from_db(organization, role)
+    return OrganizationWithRole.from_role(organization, role)
 
 
 @organizations_router.delete(
@@ -336,7 +298,7 @@ def move_organization(
     user: UserDep,
     organizations_db: OrganizationsDBDep,
     organization_members_db: OrganizationMembersDBDep,
-) -> OrganizationRead:
+) -> OrganizationWithRole:
     """Moves an organization, with everything below it, to another parent.
 
     Needs the admin role in the organization and in the new parent. Moves stay
@@ -372,7 +334,7 @@ def move_organization(
     moved = organizations_db.move(organization_id, parent_id=parent.id)
     if moved is None:
         raise OrganizationNotFoundError(organization_id)
-    return OrganizationRead.from_db(moved, role)
+    return OrganizationWithRole.from_role(moved, role)
 
 
 @organizations_router.get("/{organization_id}/children", responses=_NO_ACCESS)
@@ -381,7 +343,7 @@ def list_children(
     _: OrganizationAccessDep,
     organizations_db: OrganizationsDBDep,
     max_depth: MaxDepth = None,
-) -> list[OrganizationNode]:
+) -> list[OrganizationRead]:
     """Lists the organizations below one, level by level; needs membership in it.
 
     Args:
@@ -396,7 +358,7 @@ def list_children(
             does not exist.
     """
     children = organizations_db.list_children(organization_id, max_depth=max_depth)
-    return [OrganizationNode.from_db(child) for child in children]
+    return [OrganizationRead.from_organization(child) for child in children]
 
 
 @organizations_router.get("/{organization_id}/parents", responses=_NO_ACCESS)
@@ -405,7 +367,7 @@ def list_parents(
     _: OrganizationAccessDep,
     organizations_db: OrganizationsDBDep,
     max_depth: MaxDepth = None,
-) -> list[OrganizationNode]:
+) -> list[OrganizationRead]:
     """Lists the organizations above one, up to the top; needs membership in it.
 
     Args:
@@ -420,7 +382,7 @@ def list_parents(
             does not exist.
     """
     parents = organizations_db.list_parents(organization_id, max_depth=max_depth)
-    return [OrganizationNode.from_db(parent) for parent in parents]
+    return [OrganizationRead.from_organization(parent) for parent in parents]
 
 
 def _admin_organization(

@@ -9,9 +9,9 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from ...db import ProjectRead
+from ...db import Name, ProjectRead
 from ..dependencies import (
     FilesDBDep,
     OrganizationAccessDep,
@@ -36,7 +36,7 @@ _NO_ACCESS: dict[int | str, dict[str, Any]] = {
 class ProjectCreate(BaseModel):
     """Body of a create-project request."""
 
-    name: str = Field(min_length=1, max_length=255)
+    name: Name
     description: str | None = None
 
 
@@ -131,7 +131,7 @@ def get_project(
 class ProjectUpdate(BaseModel):
     """Body of an update-project request; omitted fields are left unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+    name: Name | None = None
     description: str | None = None
 
 

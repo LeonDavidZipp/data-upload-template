@@ -15,12 +15,14 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePath
+from typing import Annotated
 
 import structlog
 from fastapi import UploadFile
 from polars.exceptions import PanicException
 from pydantic import BaseModel, Field
 
+from ..db import Filename, Sha256
 from ..scanning import scan_file
 from .exceptions import (
     FileContentMismatchError,
@@ -58,9 +60,9 @@ class FileClaim(BaseModel):
         content_type: The file's media type, if the browser knows it.
     """
 
-    filename: str = Field(max_length=255, pattern=r"^[^\x00-\x1f\x7f/\\]+$")
+    filename: Annotated[Filename, Field(pattern=r"^[^\x00-\x1f\x7f/\\]+$")]
     size_bytes: int = Field(gt=0)
-    content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    content_hash: Sha256
     content_type: str | None = None
 
     @property
