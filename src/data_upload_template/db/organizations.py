@@ -179,6 +179,7 @@ class OrganizationsDB(BaseDB):
         tree = _child_tree(id, max_depth)
         query = (
             select(Organization)
+            .select_from(Organization)
             .join(tree, Organization.id == tree.c.id)
             .order_by(tree.c.depth, Organization.created_at, Organization.id)
         )
@@ -205,6 +206,7 @@ class OrganizationsDB(BaseDB):
         tree = _child_tree(id, max_depth)
         query = (
             select(Organization.id)
+            .select_from(Organization)
             .join(tree, Organization.id == tree.c.id)
             .order_by(tree.c.depth, Organization.created_at, Organization.id)
         )
@@ -228,6 +230,7 @@ class OrganizationsDB(BaseDB):
         tree = _parent_tree(id, max_depth)
         query = (
             select(Organization)
+            .select_from(Organization)
             .join(tree, Organization.id == tree.c.id)
             .order_by(tree.c.depth)
         )
@@ -345,8 +348,10 @@ def _child_tree(
         .cte("tree", recursive=True)
     )
     parent = tree.alias()
-    step = select(Organization.id, parent.c.depth + 1).join(
-        parent, Organization.parent_id == parent.c.id
+    step = (
+        select(Organization.id, parent.c.depth + 1)
+        .select_from(Organization)
+        .join(parent, Organization.parent_id == parent.c.id)
     )
     if max_depth is not None:
         step = step.where(parent.c.depth < max_depth)
@@ -389,6 +394,7 @@ def _parent_tree(
     child = tree.alias()
     step = (
         select(Organization.parent_id, child.c.depth + 1)
+        .select_from(Organization)
         .join(child, Organization.id == child.c.id)
         .where(Organization.parent_id.is_not(None))
     )

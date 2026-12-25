@@ -132,6 +132,7 @@ class FilesDB(BaseDB):
         """
         query = (
             select(File)
+            .select_from(File)
             .join(Project, File.project_id == Project.id)
             .where(Project.organization_id == organization_id)
             .order_by(File.created_at.desc(), File.id)
@@ -154,6 +155,7 @@ class FilesDB(BaseDB):
         """
         query = (
             select(File.key)
+            .select_from(File)
             .join(Project, File.project_id == Project.id)
             .where(Project.organization_id == organization_id)
         )
