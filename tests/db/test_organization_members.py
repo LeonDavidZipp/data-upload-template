@@ -506,6 +506,42 @@ def test_list_members_returns_only_own_members_with_roles(
     ]
 
 
+# --- list_members_by_organization -----------------------------------------------------
+
+
+def test_list_members_by_organization_groups_them_by_email(
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    other_organization: Organization,
+    user: User,
+    other_user: User,
+):
+    _add(organization_members_db, other_user, organization, READ)
+    expected = sorted([(user, ADMIN), (other_user, READ)], key=lambda m: m[0].email)
+
+    members = organization_members_db.list_members_by_organization(
+        [organization.id, other_organization.id]
+    )
+
+    assert {
+        organization_id: [(m.user.id, m.role) for m in listed]
+        for organization_id, listed in members.items()
+    } == {
+        organization.id: [(member.id, role) for member, role in expected],
+        other_organization.id: [(other_user.id, ADMIN)],
+    }
+
+
+def test_list_members_by_organization_gives_empty_list_for_unknown(
+    organization_members_db: OrganizationMembersDB,
+):
+    unknown = uuid.uuid4()
+
+    members = organization_members_db.list_members_by_organization([unknown])
+
+    assert members == {unknown: []}
+
+
 # --- list_user_organizations ----------------------------------------------------------
 
 

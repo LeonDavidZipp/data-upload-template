@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
@@ -128,6 +129,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = (
             select(User, OrganizationMember.role, OrganizationMember.created_at)
+            .select_from(User)
             .join(OrganizationMember, OrganizationMember.user_id == User.id)
             .where(*_membership(user_id=user_id, organization_id=organization_id))
         )
@@ -210,6 +212,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = (
             select(User, OrganizationMember.role, OrganizationMember.created_at)
+            .select_from(User)
             .join(OrganizationMember, OrganizationMember.user_id == User.id)
             .where(OrganizationMember.organization_id == organization_id)
             .order_by(User.email, User.id)
@@ -221,6 +224,41 @@ class OrganizationMembersDB(BaseDB):
                 Member(user=user, role=role, joined_at=joined_at)
                 for user, role, joined_at in session.execute(query)
             ]
+
+    def list_members_by_organization(
+        self, organization_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, list[Member]]:
+        """Lists the members of several organizations with one query.
+
+        Meant for a part of the hierarchy, such as an organization and those below
+        it, so every member list is returned whole, without paging.
+
+        Args:
+            organization_ids: The organizations whose members to list.
+
+        Returns:
+            Each requested organization's members, ordered by email address; an
+            empty list for one without members or that does not exist.
+        """
+        members: dict[uuid.UUID, list[Member]] = {id: [] for id in organization_ids}
+        query = (
+            select(
+                OrganizationMember.organization_id,
+                User,
+                OrganizationMember.role,
+                OrganizationMember.created_at,
+            )
+            .select_from(User)
+            .join(OrganizationMember, OrganizationMember.user_id == User.id)
+            .where(OrganizationMember.organization_id.in_(organization_ids))
+            .order_by(User.email, User.id)
+        )
+        with self._sessions() as session:
+            for organization_id, user, role, joined_at in session.execute(query):
+                members[organization_id].append(
+                    Member(user=user, role=role, joined_at=joined_at)
+                )
+        return members
 
     def delete_member(self, *, user_id: uuid.UUID, organization_id: uuid.UUID) -> bool:
         """Removes a member who is not an admin; the user itself is kept.
@@ -363,6 +401,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = (
             select(OrganizationMember.role)
+            .select_from(OrganizationMember)
             .join(
                 Project, Project.organization_id == OrganizationMember.organization_id
             )
@@ -386,6 +425,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = (
             select(OrganizationMember.role)
+            .select_from(OrganizationMember)
             .join(
                 Project, Project.organization_id == OrganizationMember.organization_id
             )
@@ -428,6 +468,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = select(
             select(OrganizationMember)
+            .select_from(OrganizationMember)
             .join(
                 Project, Project.organization_id == OrganizationMember.organization_id
             )
@@ -450,6 +491,7 @@ class OrganizationMembersDB(BaseDB):
         """
         query = select(
             select(OrganizationMember)
+            .select_from(OrganizationMember)
             .join(
                 Project, Project.organization_id == OrganizationMember.organization_id
             )
@@ -463,9 +505,11 @@ class OrganizationMembersDB(BaseDB):
 
 def _user_organizations() -> Select[Organization, OrganizationRole, datetime]:
     """Organizations joined with their memberships, before filtering."""
-    return select(
-        Organization, OrganizationMember.role, OrganizationMember.created_at
-    ).join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+    return (
+        select(Organization, OrganizationMember.role, OrganizationMember.created_at)
+        .select_from(Organization)
+        .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+    )
 
 
 def _admin_with_another(

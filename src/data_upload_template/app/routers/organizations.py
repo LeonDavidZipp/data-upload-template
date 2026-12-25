@@ -13,11 +13,10 @@ departments, unless made one there too.
 from __future__ import annotations
 
 import uuid
-from functools import cached_property
-from typing import Annotated, Any, Self, cast
+from typing import Any, Self
 
-from fastapi import APIRouter, Query, status
-from pydantic import BaseModel, Field, computed_field
+from fastapi import APIRouter, status
+from pydantic import BaseModel, Field
 
 from ...db import (
     Name,
@@ -39,7 +38,7 @@ from ..dependencies import (
     UserDep,
 )
 from ..exceptions import AccessDeniedError, InvalidMoveError, OrganizationNotFoundError
-from ._shared import Limit, Offset
+from ._shared import Limit, MaxDepth, Offset, OrganizationTree, build_organization_tree
 
 organizations_router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -87,11 +86,6 @@ class OrganizationWithRole(OrganizationRead):
     ) -> Self:
         """Builds the response from an organization as the user sees it."""
         return cls.from_role(membership.organization, membership.role)
-
-
-MaxDepth = Annotated[
-    int | None, Query(ge=1, description="How many levels to go; all if omitted.")
-]
 
 
 @organizations_router.post(
@@ -340,40 +334,6 @@ def move_organization(
     return OrganizationWithRole.from_role(moved, role)
 
 
-class OrganizationTree(OrganizationRead):
-    """An organization with the organizations below it, nested level by level.
-
-    Every node describes its own subtree, so a frontend can, for example, show
-    a count next to a collapsed branch without walking it. The counts cover only
-    what was returned: with a ``max_depth``, deeper organizations are left out.
-
-    Attributes:
-        depth: How far below the requested organization it is; 0 for that one.
-        children: The organizations directly below it, oldest first.
-    """
-
-    depth: int
-    children: list[OrganizationTree] = []
-
-    @computed_field
-    @cached_property
-    def child_count(self) -> int:
-        """How many organizations are directly below it."""
-        return len(self.children)
-
-    @computed_field
-    @cached_property
-    def descendant_count(self) -> int:
-        """How many organizations are below it, on all levels."""
-        return sum(1 + child.descendant_count for child in self.children)
-
-    @computed_field
-    @cached_property
-    def height(self) -> int:
-        """How many levels lie below it; 0 if nothing does."""
-        return max((1 + child.height for child in self.children), default=0)
-
-
 @organizations_router.get("/{organization_id}/tree", responses=_NO_ACCESS)
 def get_tree(
     organization_id: uuid.UUID,
@@ -405,13 +365,7 @@ def get_tree(
         raise OrganizationNotFoundError(organization_id)
     below = organizations_db.list_children(organization_id, max_depth=max_depth)
 
-    nodes = {top.id: _tree_node(top, depth=0)}
-    for organization in below:
-        parent = nodes[cast(uuid.UUID, organization.parent_id)]
-        node = _tree_node(organization, depth=parent.depth + 1)
-        parent.children.append(node)
-        nodes[organization.id] = node
-    return nodes[top.id]
+    return build_organization_tree(top, below, _tree_node)
 
 
 @organizations_router.get("/{organization_id}/children", responses=_NO_ACCESS)
@@ -490,7 +444,7 @@ def _root_of(organization: Organization) -> uuid.UUID:
     return organization.root_id or organization.id
 
 
-def _tree_node(organization: Organization, *, depth: int) -> OrganizationTree:
+def _tree_node(organization: Organization, depth: int) -> OrganizationTree:
     """Builds a tree node without children, which are added as they are found."""
     return OrganizationTree(
         **OrganizationRead.from_organization(organization).model_dump(), depth=depth

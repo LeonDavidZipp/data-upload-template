@@ -5,19 +5,31 @@ members. Users are added by email address and must have signed in once before.
 An organization always keeps at least one admin.
 """
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
+from functools import cached_property
 from typing import Any, Self
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 from sqlalchemy.exc import IntegrityError
 
-from ...db import Email, Member, OrganizationMembersDB, OrganizationRole, User
+from ...db import (
+    Email,
+    Member,
+    Organization,
+    OrganizationMembersDB,
+    OrganizationRead,
+    OrganizationRole,
+    User,
+)
 from ..dependencies import (
     OrganizationAccessDep,
     OrganizationAdminDep,
     OrganizationMembersDBDep,
+    OrganizationsDBDep,
     UserDep,
     UsersDBDep,
 )
@@ -25,9 +37,10 @@ from ..exceptions import (
     AlreadyMemberError,
     LastAdminError,
     MemberNotFoundError,
+    OrganizationNotFoundError,
     UserNotFoundError,
 )
-from ._shared import Limit, Offset
+from ._shared import Limit, MaxDepth, Offset, OrganizationTree, build_organization_tree
 
 members_router = APIRouter(
     prefix="/organizations/{organization_id}/members", tags=["members"]
@@ -105,6 +118,85 @@ class MemberAdd(BaseModel):
 
     email: Email
     role: OrganizationRole = OrganizationRole.READ
+
+
+class MembersTree(OrganizationTree):
+    """An organization with its own members, and those of the organizations
+    below it, nested level by level.
+
+    Each node lists only the users assigned to that organization itself, so a
+    user who belongs to several appears in each of them.
+
+    Attributes:
+        members: The users assigned directly to this organization, by email.
+        children: The organizations directly below it, oldest first.
+    """
+
+    members: list[MemberProfile]
+    children: list[MembersTree] = []  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    @computed_field
+    @cached_property
+    def member_count(self) -> int:
+        """How many users are assigned directly to this organization."""
+        return len(self.members)
+
+    @computed_field
+    @cached_property
+    def total_member_count(self) -> int:
+        """How many different users belong to it or any organization below it."""
+        return len(self._member_ids)
+
+    @cached_property
+    def _member_ids(self) -> frozenset[uuid.UUID]:
+        own = frozenset(member.user_id for member in self.members)
+        return own.union(*(child._member_ids for child in self.children))
+
+
+@members_router.get("/tree", responses=_NO_ACCESS)
+def get_members_tree(
+    organization_id: uuid.UUID,
+    _: OrganizationAccessDep,
+    organizations_db: OrganizationsDBDep,
+    organization_members_db: OrganizationMembersDBDep,
+    max_depth: MaxDepth = None,
+) -> MembersTree:
+    """Returns an organization's members and those of the organizations below
+    it, nested like the hierarchy; needs membership in the organization.
+
+    Use ``GET /organizations/{organization_id}/members`` for one organization's
+    members, page by page. This returns every member list whole, read with one
+    query for the organizations and one for their members.
+
+    Args:
+        organization_id: The organization at the top of the returned tree.
+        max_depth: How many levels down to go: 1 includes only its children.
+
+    Returns:
+        The organization with its direct members, whose ``children`` hold the
+        organizations below it with theirs, and so on down.
+
+    Raises:
+        AccessDeniedError: If the user is not a member of the organization, or it
+            does not exist.
+        OrganizationNotFoundError: If it was deleted after access was checked.
+    """
+    top = organizations_db.get(organization_id)
+    if top is None:
+        raise OrganizationNotFoundError(organization_id)
+    below = organizations_db.list_children(organization_id, max_depth=max_depth)
+    members = organization_members_db.list_members_by_organization(
+        [top.id, *(organization.id for organization in below)]
+    )
+
+    def make_node(organization: Organization, depth: int) -> MembersTree:
+        return MembersTree(
+            **OrganizationRead.from_organization(organization).model_dump(),
+            depth=depth,
+            members=[MemberProfile.from_member(m) for m in members[organization.id]],
+        )
+
+    return build_organization_tree(top, below, make_node)
 
 
 @members_router.post(
