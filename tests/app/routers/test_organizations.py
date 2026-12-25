@@ -10,11 +10,29 @@ from data_upload_template.db import (
     OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
+    User,
 )
 from data_upload_template.s3 import S3, S3ObjectNotFoundError
 
 CONTENT = b"name,size\nAda,1\n"
 NEW_NAME = "New"
+
+
+@pytest.fixture
+def department(
+    organizations_db: OrganizationsDB, organization: Organization, user_id: uuid.UUID
+) -> Organization:
+    """Returns an organization below ``organization``; the user is its admin."""
+    return _below(organizations_db, organization, user_id)
+
+
+@pytest.fixture
+def team(
+    organizations_db: OrganizationsDB, department: Organization, user_id: uuid.UUID
+) -> Organization:
+    """Returns an organization below ``department``; the user is its admin."""
+    return _below(organizations_db, department, user_id)
+
 
 # --- create_organization --------------------------------------------------------------
 
@@ -43,6 +61,46 @@ def test_create_rejects_invalid_name(
     response = api.post("/organizations", json={"name": name})
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert organizations_db.list().total == 0
+
+
+def test_create_below_parent_sets_parent_and_root(
+    api: TestClient, organizations_db: OrganizationsDB, department: Organization
+):
+    response = api.post(
+        "/organizations", json={"name": NEW_NAME, "parent_id": str(department.id)}
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    stored = organizations_db.get(uuid.UUID(response.json()["id"]))
+    assert stored is not None
+    assert stored.parent_id == department.id
+    assert stored.root_id == department.root_id
+    assert response.json()["root_id"] == str(department.root_id)
+
+
+@pytest.mark.usefixtures("write_role")
+def test_create_below_parent_needs_admin_role(
+    api: TestClient, organizations_db: OrganizationsDB, other_organization_id: uuid.UUID
+):
+    response = api.post(
+        "/organizations",
+        json={"name": NEW_NAME, "parent_id": str(other_organization_id)},
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert organizations_db.list().total == 1
+
+
+def test_create_below_nonexistent_parent_is_not_found(
+    api: TestClient, organizations_db: OrganizationsDB
+):
+    response = api.post(
+        "/organizations", json={"name": NEW_NAME, "parent_id": str(uuid.uuid4())}
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.json()["error"] == "OrganizationNotFoundError"
     assert organizations_db.list().total == 0
 
 
@@ -203,3 +261,197 @@ def test_delete_is_denied_without_admin_role(
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert organizations_db.get(other_organization_id) is not None
+
+
+# --- move_organization ----------------------------------------------------------------
+
+
+def test_move_places_organization_below_new_parent(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    user_id: uuid.UUID,
+    team: Organization,
+):
+    new_parent = _below(organizations_db, organization, user_id)
+
+    response = api.post(
+        f"/organizations/{team.id}/move", json={"parent_id": str(new_parent.id)}
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["parent_id"] == str(new_parent.id)
+    assert response.json()["role"] == OrganizationRole.ADMIN
+    moved = organizations_db.get(team.id)
+    assert moved is not None
+    assert moved.parent_id == new_parent.id
+    assert moved.root_id == organization.id
+
+
+def test_move_below_its_own_descendant_conflicts(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    department: Organization,
+    team: Organization,
+):
+    response = api.post(
+        f"/organizations/{department.id}/move", json={"parent_id": str(team.id)}
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["error"] == "CircularHierarchyError"
+    unchanged = organizations_db.get(department.id)
+    assert unchanged is not None
+    assert unchanged.parent_id == department.parent_id
+
+
+def test_move_of_top_level_organization_is_rejected(
+    api: TestClient, organization: Organization, department: Organization
+):
+    response = api.post(
+        f"/organizations/{organization.id}/move",
+        json={"parent_id": str(department.id)},
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["error"] == "InvalidMoveError"
+
+
+def test_move_into_another_tree_is_rejected(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    user_id: uuid.UUID,
+    department: Organization,
+):
+    other_tree = organizations_db.create(NEW_NAME, admin_id=user_id)
+
+    response = api.post(
+        f"/organizations/{department.id}/move", json={"parent_id": str(other_tree.id)}
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["error"] == "InvalidMoveError"
+
+
+def test_move_needs_admin_role_in_new_parent(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    other_user: User,
+    team: Organization,
+):
+    new_parent = _below(organizations_db, organization, other_user.id)
+
+    response = api.post(
+        f"/organizations/{team.id}/move", json={"parent_id": str(new_parent.id)}
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.usefixtures("write_role")
+def test_move_needs_admin_role_in_organization(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    other_organization: Organization,
+    other_user: User,
+):
+    child = _below(organizations_db, other_organization, other_user.id)
+
+    response = api.post(
+        f"/organizations/{child.id}/move",
+        json={"parent_id": str(other_organization.id)},
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_move_below_nonexistent_parent_is_not_found(
+    api: TestClient, organizations_db: OrganizationsDB, team: Organization
+):
+    response = api.post(
+        f"/organizations/{team.id}/move", json={"parent_id": str(uuid.uuid4())}
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.json()["error"] == "OrganizationNotFoundError"
+    unchanged = organizations_db.get(team.id)
+    assert unchanged is not None
+    assert unchanged.parent_id == team.parent_id
+
+
+# --- list_children and list_parents ---------------------------------------------------
+
+
+def test_children_lists_all_levels_closest_first(
+    api: TestClient,
+    organization: Organization,
+    department: Organization,
+    team: Organization,
+):
+    response = api.get(f"/organizations/{organization.id}/children")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _listed_ids(response.json()) == [department.id, team.id]
+
+
+@pytest.mark.usefixtures("team")
+def test_children_stops_at_max_depth(
+    api: TestClient, organization: Organization, department: Organization
+):
+    response = api.get(
+        f"/organizations/{organization.id}/children", params={"max_depth": 1}
+    )
+
+    assert _listed_ids(response.json()) == [department.id]
+
+
+def test_parents_lists_up_to_the_top(
+    api: TestClient,
+    organization: Organization,
+    department: Organization,
+    team: Organization,
+):
+    response = api.get(f"/organizations/{team.id}/parents")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _listed_ids(response.json()) == [department.id, organization.id]
+
+
+@pytest.mark.parametrize("direction", ["children", "parents"])
+def test_tree_needs_membership(
+    api: TestClient, other_organization_id: uuid.UUID, direction: str
+):
+    response = api.get(f"/organizations/{other_organization_id}/{direction}")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.parametrize("direction", ["children", "parents"])
+def test_tree_rejects_invalid_max_depth(
+    api: TestClient, organization_id: uuid.UUID, direction: str
+):
+    response = api.get(
+        f"/organizations/{organization_id}/{direction}", params={"max_depth": 0}
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+# --- helpers --------------------------------------------------------------------------
+
+
+def _below(
+    organizations_db: OrganizationsDB, parent: Organization, admin_id: uuid.UUID
+) -> Organization:
+    """Creates an organization below ``parent``, in the same tree."""
+    return organizations_db.create(
+        "Below",
+        admin_id=admin_id,
+        parent_id=parent.id,
+        root_id=parent.root_id or parent.id,
+    )
+
+
+def _listed_ids(listed: list[dict[str, str]]) -> list[uuid.UUID]:
+    return [uuid.UUID(organization["id"]) for organization in listed]

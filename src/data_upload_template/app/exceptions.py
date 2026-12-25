@@ -92,6 +92,25 @@ class ProjectNotFoundError(AppError):
         super().__init__(f"project not found: {project_id}")
 
 
+class OrganizationNotFoundError(AppError):
+    """Raised when no organization exists with the requested id.
+
+    Attributes:
+        organization_id: The id that has no organization.
+    """
+
+    status_code = status.HTTP_404_NOT_FOUND
+
+    def __init__(self, organization_id: uuid.UUID) -> None:
+        """Initializes the error.
+
+        Args:
+            organization_id: The id that has no organization.
+        """
+        self.organization_id = organization_id
+        super().__init__(f"organization not found: {organization_id}")
+
+
 class AccessDeniedError(AppError):
     """Raised when the signed-in user may not access the requested resource.
 
@@ -258,6 +277,16 @@ class UnsupportedUploadError(AppError):
 
 class FileContentMismatchError(AppError):
     """Raised when an uploaded file is not what the client said it is."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+class InvalidMoveError(AppError):
+    """Raised when an organization cannot be moved to the requested place.
+
+    Moves stay within one hierarchy: a top-level organization cannot be moved,
+    and no organization can be moved into another hierarchy.
+    """
 
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
 
