@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import pytest
 from fastapi import status
@@ -418,7 +419,7 @@ def test_parents_lists_up_to_the_top(
     assert _listed_ids(response.json()) == [department.id, organization.id]
 
 
-@pytest.mark.parametrize("direction", ["children", "parents"])
+@pytest.mark.parametrize("direction", ["children", "parents", "tree"])
 def test_tree_needs_membership(
     api: TestClient, other_organization_id: uuid.UUID, direction: str
 ):
@@ -427,7 +428,7 @@ def test_tree_needs_membership(
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
-@pytest.mark.parametrize("direction", ["children", "parents"])
+@pytest.mark.parametrize("direction", ["children", "parents", "tree"])
 def test_tree_rejects_invalid_max_depth(
     api: TestClient, organization_id: uuid.UUID, direction: str
 ):
@@ -436,6 +437,110 @@ def test_tree_rejects_invalid_max_depth(
     )
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+# --- get_tree -------------------------------------------------------------------------
+
+
+def test_tree_nests_each_level_below_its_parent(
+    api: TestClient,
+    organization: Organization,
+    department: Organization,
+    team: Organization,
+):
+    response = api.get(f"/organizations/{organization.id}/tree")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _shape(response.json()) == (
+        organization.id,
+        [(department.id, [(team.id, [])])],
+    )
+
+
+def test_tree_keeps_siblings_oldest_first(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    user_id: uuid.UUID,
+    department: Organization,
+):
+    sibling = _below(organizations_db, organization, user_id)
+
+    response = api.get(f"/organizations/{organization.id}/tree")
+
+    assert _shape(response.json()) == (
+        organization.id,
+        [(department.id, []), (sibling.id, [])],
+    )
+
+
+@pytest.mark.usefixtures("team")
+def test_tree_stops_at_max_depth(
+    api: TestClient, organization: Organization, department: Organization
+):
+    response = api.get(
+        f"/organizations/{organization.id}/tree", params={"max_depth": 1}
+    )
+
+    assert _shape(response.json()) == (organization.id, [(department.id, [])])
+
+
+def test_tree_starts_at_the_requested_organization(
+    api: TestClient, department: Organization, team: Organization
+):
+    response = api.get(f"/organizations/{department.id}/tree")
+
+    assert _shape(response.json()) == (department.id, [(team.id, [])])
+
+
+def test_tree_describes_what_lies_below_the_top(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    user_id: uuid.UUID,
+    team: Organization,
+):
+    _below(organizations_db, organization, user_id)
+
+    response = api.get(f"/organizations/{organization.id}/tree")
+
+    assert _stats(response.json()) == {
+        "depth": 0,
+        "child_count": 2,
+        "descendant_count": 3,
+        "height": 2,
+    }
+
+
+def test_tree_describes_each_node_below(
+    api: TestClient, organization: Organization, team: Organization
+):
+    response = api.get(f"/organizations/{organization.id}/tree")
+
+    [department] = response.json()["children"]
+    [leaf] = department["children"]
+    assert _stats(department) == {
+        "depth": 1,
+        "child_count": 1,
+        "descendant_count": 1,
+        "height": 1,
+    }
+    assert _stats(leaf) == {
+        "depth": 2,
+        "child_count": 0,
+        "descendant_count": 0,
+        "height": 0,
+    }
+    assert leaf["id"] == str(team.id)
+
+
+def test_tree_counts_depth_from_the_requested_organization(
+    api: TestClient, department: Organization, team: Organization
+):
+    response = api.get(f"/organizations/{department.id}/tree")
+
+    [child] = response.json()["children"]
+    assert (response.json()["depth"], child["depth"]) == (0, 1)
 
 
 # --- helpers --------------------------------------------------------------------------
@@ -451,6 +556,22 @@ def _below(
         parent_id=parent.id,
         root_id=parent.root_id or parent.id,
     )
+
+
+type _Shape = tuple[uuid.UUID, list[_Shape]]
+
+
+def _shape(node: dict[str, Any]) -> _Shape:
+    """Reduces a returned tree to its ids and nesting."""
+    return uuid.UUID(node["id"]), [_shape(child) for child in node["children"]]
+
+
+def _stats(node: dict[str, Any]) -> dict[str, int]:
+    """Picks the descriptive numbers from a returned tree node."""
+    return {
+        name: node[name]
+        for name in ("depth", "child_count", "descendant_count", "height")
+    }
 
 
 def _listed_ids(listed: list[dict[str, str]]) -> list[uuid.UUID]:
