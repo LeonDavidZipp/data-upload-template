@@ -244,9 +244,7 @@ def test_update_to_too_long_name_raises(
 def test_move_places_organization_under_another(
     organizations_db: OrganizationsDB, tree: Tree
 ):
-    moved = organizations_db.move(
-        tree.grandchild.id, parent_id=tree.sibling.id, root_id=tree.root.id
-    )
+    moved = organizations_db.move(tree.grandchild.id, parent_id=tree.sibling.id)
 
     stored = organizations_db.get(tree.grandchild.id)
     for organization in (moved, stored):
@@ -258,7 +256,7 @@ def test_move_places_organization_under_another(
 def test_move_to_the_top_clears_the_parent(
     organizations_db: OrganizationsDB, tree: Tree
 ):
-    moved = organizations_db.move(tree.child.id, parent_id=None, root_id=None)
+    moved = organizations_db.move(tree.child.id, parent_id=None)
 
     assert moved is not None
     assert moved.parent_id is None
@@ -268,9 +266,7 @@ def test_move_to_the_top_clears_the_parent(
 def test_move_takes_the_organizations_below_along(
     organizations_db: OrganizationsDB, tree: Tree
 ):
-    organizations_db.move(
-        tree.child.id, parent_id=tree.sibling.id, root_id=tree.root.id
-    )
+    organizations_db.move(tree.child.id, parent_id=tree.sibling.id)
 
     assert organizations_db.list_parent_ids(tree.grandchild.id) == [
         tree.child.id,
@@ -286,7 +282,7 @@ def test_move_below_itself_raises(
     parent: Organization = getattr(tree, new_parent)
 
     with pytest.raises(CircularHierarchyError) as excinfo:
-        organizations_db.move(tree.root.id, parent_id=parent.id, root_id=tree.root.id)
+        organizations_db.move(tree.root.id, parent_id=parent.id)
 
     assert excinfo.value.id == tree.root.id
     assert excinfo.value.parent_id == parent.id
@@ -295,24 +291,27 @@ def test_move_below_itself_raises(
     assert unchanged.parent_id is None
 
 
-@pytest.mark.parametrize("missing", ["parent_id", "root_id"])
-def test_move_needs_parent_and_root_together(
-    organizations_db: OrganizationsDB, tree: Tree, missing: str
+@pytest.mark.parametrize("new_parent", ["root", "sibling"])
+def test_move_takes_the_root_of_the_new_parent(
+    organizations_db: OrganizationsDB, tree: Tree, new_parent: str
 ):
-    values = {"parent_id": tree.sibling.id, "root_id": tree.root.id} | {missing: None}
+    parent: Organization = getattr(tree, new_parent)
 
-    with pytest.raises(ValueError):
-        organizations_db.move(tree.child.id, **values)
+    moved = organizations_db.move(tree.grandchild.id, parent_id=parent.id)
 
-    unchanged = organizations_db.get(tree.child.id)
-    assert unchanged is not None
-    assert unchanged.parent_id == tree.root.id
+    assert moved is not None
+    assert moved.root_id == tree.root.id
+
+
+def test_move_to_the_top_clears_the_root(organizations_db: OrganizationsDB, tree: Tree):
+    moved = organizations_db.move(tree.child.id, parent_id=None)
+
+    assert moved is not None
+    assert moved.root_id is None
 
 
 def test_move_nonexistent_returns_none(organizations_db: OrganizationsDB, tree: Tree):
-    moved = organizations_db.move(
-        uuid.uuid4(), parent_id=tree.root.id, root_id=tree.root.id
-    )
+    moved = organizations_db.move(uuid.uuid4(), parent_id=tree.root.id)
 
     assert moved is None
 
@@ -321,9 +320,7 @@ def test_move_under_nonexistent_parent_raises(
     organizations_db: OrganizationsDB, tree: Tree
 ):
     with pytest.raises(IntegrityError):
-        organizations_db.move(
-            tree.child.id, parent_id=uuid.uuid4(), root_id=tree.root.id
-        )
+        organizations_db.move(tree.child.id, parent_id=uuid.uuid4())
 
     unchanged = organizations_db.get(tree.child.id)
     assert unchanged is not None

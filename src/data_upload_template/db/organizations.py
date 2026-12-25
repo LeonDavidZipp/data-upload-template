@@ -1,7 +1,17 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import CTE, ColumnElement, false, literal, select, true, update
+from sqlalchemy import (
+    CTE,
+    ColumnElement,
+    ScalarSelect,
+    false,
+    func,
+    literal,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.sql.base import ReadOnlyColumnCollection
 from sqlalchemy.sql.elements import KeyedColumnElement
 
@@ -99,37 +109,31 @@ class OrganizationsDB(BaseDB):
         id: uuid.UUID,
         *,
         parent_id: uuid.UUID | None,
-        root_id: uuid.UUID | None,
     ) -> Organization | None:
         """Moves an organization to another place in the hierarchy.
 
-        The organizations below it move along. Their ``root_id`` is not updated,
-        so keep moves within one hierarchy.
+        Its new root follows from the new parent: the parent's root, or the parent
+        itself if that is a top-level organization. The organizations below it
+        move along, but their ``root_id`` is not updated, so keep moves within one
+        hierarchy.
 
-        The cycle check and the move are one statement. Only if it changes nothing
-        does a second one find out why.
+        The cycle check, finding the root and the move are one statement. Only if
+        it changes nothing does a second one find out why.
 
         Args:
             id: The organization to move.
             parent_id: The organization it is to sit directly below, or ``None`` to
                 make it a top-level organization.
-            root_id: The top-level organization of its new hierarchy; ``None``
-                exactly when ``parent_id`` is.
 
         Returns:
             The moved organization, or ``None`` if it does not exist.
 
         Raises:
-            ValueError: If only one of ``parent_id`` and ``root_id`` is ``None``.
             CircularHierarchyError: If the new parent is the organization itself or
                 lies below it.
-            sqlalchemy.exc.IntegrityError: If the new parent or root does not exist.
+            sqlalchemy.exc.IntegrityError: If the new parent does not exist.
         """
-        if (parent_id is None) != (root_id is None):
-            raise ValueError(
-                "parent_id and root_id must both be given, or both be None, "
-                f"not {parent_id} and {root_id}"
-            )
+        root_id = None if parent_id is None else _root_of(parent_id)
         statement = (
             update(Organization)
             .where(Organization.id == id, ~_is_circular(id, parent_id))
@@ -391,3 +395,26 @@ def _parent_tree(
     if max_depth is not None:
         step = step.where(child.c.depth < max_depth)
     return tree.union_all(step)
+
+
+def _root_of(id: uuid.UUID) -> ScalarSelect[uuid.UUID]:
+    """Builds a subquery for the top-level organization of an organization's tree.
+
+    That is its ``root_id``, or its own id if it is a top-level organization
+    itself, so no recursion is needed. In plain SQL:
+
+    ```sql
+    SELECT coalesce(root_id, id) FROM organizations WHERE id = :id
+    ```
+
+    Args:
+        id: The organization whose root to find.
+
+    Returns:
+        A scalar subquery; ``NULL`` if the organization does not exist.
+    """
+    return (
+        select(func.coalesce(Organization.root_id, Organization.id))
+        .where(Organization.id == id)
+        .scalar_subquery()
+    )
