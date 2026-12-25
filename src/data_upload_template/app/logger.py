@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import FastAPI, Request, Response
+from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_ID_HEADER = "x-request-id"
 
@@ -127,35 +128,38 @@ def add_request_logging(app: FastAPI) -> None:
     Args:
         app: The application to add the middleware to.
     """
-    logger = structlog.stdlib.get_logger("app.request")
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_log_requests)
 
-    @app.middleware("http")
-    async def log_requests(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        """Binds the request's context, then logs its outcome and duration.
 
-        Raises:
-            Exception: Whatever the endpoint raised, after logging it as failed.
-        """
-        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
-        structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(
-            request_id=request_id, method=request.method, path=request.url.path
-        )
-        start = time.perf_counter()
-        try:
-            response = await call_next(request)
-        except Exception:
-            logger.error("request failed", duration_ms=_elapsed_ms(start))
-            raise
-        response.headers[REQUEST_ID_HEADER] = request_id
-        logger.info(
-            "request completed",
-            status_code=response.status_code,
-            duration_ms=_elapsed_ms(start),
-        )
-        return response
+_request_logger = structlog.stdlib.get_logger("app.request")
+
+
+async def _log_requests(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Binds the request's context, then logs its outcome and duration.
+
+    Raises:
+        Exception: Whatever the endpoint raised, after logging it as failed.
+    """
+    request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(
+        request_id=request_id, method=request.method, path=request.url.path
+    )
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        _request_logger.error("request failed", duration_ms=_elapsed_ms(start))
+        raise
+    response.headers[REQUEST_ID_HEADER] = request_id
+    _request_logger.info(
+        "request completed",
+        status_code=response.status_code,
+        duration_ms=_elapsed_ms(start),
+    )
+    return response
 
 
 def _elapsed_ms(start: float) -> float:
