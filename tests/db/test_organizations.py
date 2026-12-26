@@ -1,4 +1,6 @@
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 import pytest
@@ -14,11 +16,15 @@ from data_upload_template.db import (
     OrganizationRole,
     OrganizationsDB,
     Project,
+    ProjectsDB,
     User,
     UsersDB,
 )
-from data_upload_template.db.organizations import CircularHierarchyError
-from tests._db import database_time
+from data_upload_template.db.organizations import (
+    CircularHierarchyError,
+    _lock_roots,  # pyright: ignore[reportPrivateUsage]
+)
+from tests._db import create_project, database_time
 
 
 class Tree(NamedTuple):
@@ -325,6 +331,51 @@ def test_move_under_nonexistent_parent_raises(
     unchanged = organizations_db.get(tree.child.id)
     assert unchanged is not None
     assert unchanged.parent_id == tree.root.id
+
+
+def test_move_waits_for_a_move_in_the_same_tree(
+    organizations_db: OrganizationsDB, fresh_database: sa.Engine, tree: Tree
+):
+    root, child, sibling = tree.root, tree.child, tree.sibling
+    with Session(fresh_database) as session, ThreadPoolExecutor(1) as executor:
+        # A move in progress: it holds the root, and has put sibling below child.
+        session.execute(
+            sa.select(Organization).where(Organization.id == root.id).with_for_update()
+        )
+        session.execute(
+            sa.update(Organization)
+            .where(Organization.id == sibling.id)
+            .values(parent_id=child.id)
+        )
+        second_move = executor.submit(
+            organizations_db.move, child.id, parent_id=sibling.id
+        )
+        time.sleep(0.5)  # give the second move time to reach the lock
+        session.commit()
+
+        with pytest.raises(CircularHierarchyError):
+            second_move.result()
+
+    unchanged = organizations_db.get(child.id)
+    assert unchanged is not None
+    assert unchanged.parent_id == root.id
+
+
+def test_move_lets_projects_be_added_to_the_root_meanwhile(
+    organizations_db: OrganizationsDB,
+    projects_db: ProjectsDB,
+    fresh_database: sa.Engine,
+    tree: Tree,
+):
+    # The session closes first, so a blocked insert is released if the test fails.
+    with ThreadPoolExecutor(1) as executor, Session(fresh_database) as session:
+        session.execute(_lock_roots(tree.child.id, tree.sibling.id))
+        adding = executor.submit(create_project, projects_db, tree.root)
+
+        project = adding.result(timeout=5)
+        session.commit()
+
+    assert project.organization_id == tree.root.id
 
 
 # --- list_children and list_child_ids -------------------------------------------------

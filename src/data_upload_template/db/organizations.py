@@ -5,9 +5,11 @@ from sqlalchemy import (
     CTE,
     ColumnElement,
     ScalarSelect,
+    Select,
     false,
     func,
     literal,
+    or_,
     select,
     true,
     update,
@@ -118,7 +120,10 @@ class OrganizationsDB(BaseDB):
         hierarchy.
 
         The cycle check, finding the root and the move are one statement. Only if
-        it changes nothing does a second one find out why.
+        it changes nothing does a second one find out why. Before it, the move
+        locks the roots of both trees involved, so moves in the same tree run one
+        after the other: two moves at once could otherwise each pass the cycle
+        check and form a cycle together, such as A below B and B below A.
 
         Args:
             id: The organization to move.
@@ -141,6 +146,7 @@ class OrganizationsDB(BaseDB):
             .returning(Organization)
         )
         with self._sessions.begin() as session:
+            session.execute(_lock_roots(id, parent_id))
             moved = session.scalar(statement)
             if (
                 moved is None
@@ -403,6 +409,43 @@ def _parent_tree(
     if max_depth is not None:
         step = step.where(child.c.depth < max_depth)
     return tree.union_all(step)
+
+
+def _lock_roots(id: uuid.UUID, parent_id: uuid.UUID | None) -> Select[uuid.UUID]:
+    """Builds a query that locks the roots of an organization's tree and of the
+    tree of its new parent, until the transaction ends.
+
+    The roots are locked in the order of their ids, so two moves between the
+    same two trees cannot each hold one lock and wait for the other. Each
+    statement after it sees the changes of moves that held the locks before.
+
+    The lock is ``FOR NO KEY UPDATE``, the one Postgres takes for an ``UPDATE``
+    that leaves the key alone. Two moves still wait for each other, but rows that
+    only refer to a root, such as its projects, members and suborganizations, can
+    be added meanwhile: their foreign key check takes ``FOR KEY SHARE``, which
+    only ``FOR UPDATE`` would block. In plain SQL:
+
+    ```sql
+    SELECT id FROM organizations
+    WHERE id = (SELECT coalesce(root_id, id) FROM organizations WHERE id = :id)
+       OR id = (SELECT coalesce(root_id, id) FROM organizations WHERE id = :parent_id)
+    ORDER BY id
+    FOR NO KEY UPDATE
+    ```
+
+    Args:
+        id: The organization to move.
+        parent_id: Its new parent, or ``None`` if it is to become top-level.
+    """
+    roots = [Organization.id == _root_of(id)]
+    if parent_id is not None:
+        roots.append(Organization.id == _root_of(parent_id))
+    return (
+        select(Organization.id)
+        .where(or_(*roots))
+        .order_by(Organization.id)
+        .with_for_update(key_share=True)
+    )
 
 
 def _root_of(id: uuid.UUID) -> ScalarSelect[uuid.UUID]:
