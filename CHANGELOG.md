@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/LeonDavidZipp/data-upload-template/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* recursive organizations & logging ([#6](https://github.com/LeonDavidZipp/data-upload-template/issues/6)) ([e678d56](https://github.com/LeonDavidZipp/data-upload-template/commit/e678d56ab14d1355f8e6ddf59893fc9d4486b7c2))
+
 ## 0.1.0 (2026-12-23)
 
 
