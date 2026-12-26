@@ -10,18 +10,21 @@ import structlog
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from .logger import REQUEST_ID_HEADER, current_request_id
+from ..db import CircularHierarchyError
+from .logger import REQUEST_ID_HEADER, current_request_id, request_fields
 
 logger = structlog.stdlib.get_logger(__name__)
 
 
 def add_exception_handlers(app: FastAPI) -> None:
-    """Registers the handlers for :class:`AppError` and every other exception.
+    """Registers the handlers for :class:`AppError`, the database layer's own
+    errors, and every other exception.
 
     Args:
         app: The application to register them on.
     """
     app.add_exception_handler(AppError, app_error_handler)  # pyright: ignore[reportArgumentType]
+    app.add_exception_handler(CircularHierarchyError, circular_hierarchy_handler)  # pyright: ignore[reportArgumentType]
     app.add_exception_handler(Exception, general_exception_handler)
 
 
@@ -87,6 +90,25 @@ class ProjectNotFoundError(AppError):
         """
         self.project_id = project_id
         super().__init__(f"project not found: {project_id}")
+
+
+class OrganizationNotFoundError(AppError):
+    """Raised when no organization exists with the requested id.
+
+    Attributes:
+        organization_id: The id that has no organization.
+    """
+
+    status_code = status.HTTP_404_NOT_FOUND
+
+    def __init__(self, organization_id: uuid.UUID) -> None:
+        """Initializes the error.
+
+        Args:
+            organization_id: The id that has no organization.
+        """
+        self.organization_id = organization_id
+        super().__init__(f"organization not found: {organization_id}")
 
 
 class AccessDeniedError(AppError):
@@ -259,6 +281,16 @@ class FileContentMismatchError(AppError):
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
+class InvalidMoveError(AppError):
+    """Raised when an organization cannot be moved to the requested place.
+
+    Moves stay within one hierarchy: a top-level organization cannot be moved,
+    and no organization can be moved into another hierarchy.
+    """
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
 class InvalidUploadKeyError(AppError):
     """Raised when a file is registered under a key not issued for its project.
 
@@ -323,6 +355,9 @@ class DatabaseUnavailableError(AppError):
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     """Answers with the error's status and message, logged at info level.
 
+    If the error was raised from another one, such as a parsing error turned into
+    a 422, the log names that cause too; the client only sees the error itself.
+
     Args:
         request: The request that failed.
         exc: The error raised while handling it.
@@ -331,16 +366,42 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         The error response, see :func:`_error_response`.
     """
     logger.info(
-        "request rejected", error=type(exc).__name__, status_code=exc.status_code
+        "request rejected",
+        error=type(exc).__name__,
+        status_code=exc.status_code,
+        detail=exc.detail,
+        **_cause(exc),
     )
     return _error_response(request, exc.status_code, exc.detail, type(exc).__name__)
+
+
+async def circular_hierarchy_handler(
+    request: Request, exc: CircularHierarchyError
+) -> JSONResponse:
+    """Answers a move that would make an organization its own ancestor with 409.
+
+    The error comes from the database layer, which knows nothing of HTTP, so it
+    is not an :class:`AppError`.
+
+    Args:
+        request: The request that failed.
+        exc: The error raised while handling it.
+
+    Returns:
+        The error response, see :func:`_error_response`.
+    """
+    logger.info("request rejected", error=type(exc).__name__)
+    return _error_response(
+        request, status.HTTP_409_CONFLICT, str(exc), type(exc).__name__
+    )
 
 
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Answers any other exception with a bare 500, and logs its traceback.
 
-    The response names only the exception's type, never its message, which
-    may hold internal details.
+    The log has the exception's type, message and traceback. The response has
+    none of them, since they may reveal internal details: its ``error`` is
+    always ``InternalServerError``.
 
     Args:
         request: The request that failed.
@@ -349,13 +410,25 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
     Returns:
         The error response, see :func:`_error_response`.
     """
-    logger.error("unhandled exception", exc_info=exc)
+    logger.error("unhandled exception", exc_info=exc, **request_fields(request))
     return _error_response(
         request,
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         "Internal server error",
-        type(exc).__name__,
+        "InternalServerError",
     )
+
+
+def _cause(exc: BaseException) -> dict[str, str]:
+    """Returns the error an exception was raised from, for its log record.
+
+    Returns:
+        ``cause``, such as ``"InvalidOperationError: conversion from `str` to
+        `i64` failed"``, or nothing if it was not raised from another error.
+    """
+    if exc.__cause__ is None:
+        return {}
+    return {"cause": f"{type(exc.__cause__).__name__}: {exc.__cause__}"}
 
 
 def _error_response(

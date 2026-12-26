@@ -15,12 +15,13 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePath
+from typing import Annotated
 
-import structlog
 from fastapi import UploadFile
 from polars.exceptions import PanicException
 from pydantic import BaseModel, Field
 
+from ..db import Filename, Sha256
 from ..scanning import scan_file
 from .exceptions import (
     FileContentMismatchError,
@@ -28,8 +29,6 @@ from .exceptions import (
     InvalidUploadKeyError,
     UnsupportedUploadError,
 )
-
-logger = structlog.stdlib.get_logger(__name__)
 
 _CONTENT_TYPES = {
     ".csv": ("text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"),
@@ -58,9 +57,9 @@ class FileClaim(BaseModel):
         content_type: The file's media type, if the browser knows it.
     """
 
-    filename: str = Field(max_length=255, pattern=r"^[^\x00-\x1f\x7f/\\]+$")
+    filename: Annotated[Filename, Field(pattern=r"^[^\x00-\x1f\x7f/\\]+$")]
     size_bytes: int = Field(gt=0)
-    content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    content_hash: Sha256
     content_type: str | None = None
 
     @property
@@ -119,7 +118,6 @@ def check_content(claim: FileClaim, data: bytes) -> None:
             _check_text(data)
         scan_file(UploadFile(BytesIO(data), filename=claim.filename)).collect()
     except (Exception, PanicException) as exc:
-        logger.info("upload unreadable", extension=claim.extension, reason=str(exc))
         raise FileContentMismatchError(
             f"content is not a readable {claim.extension} file"
         ) from exc

@@ -1,5 +1,5 @@
 import re
-from typing import Any, cast, get_args
+from typing import Annotated, Any, cast, get_args, get_origin
 
 import dataframely as dy
 import pytest
@@ -46,7 +46,7 @@ def test_every_table_has_a_read_model():
     read_models = {
         model.__name__
         for model in _all_subclasses(BaseRead)
-        if "[" not in model.__name__
+        if "[" not in model.__name__ and model.__module__ == BaseRead.__module__
     }
 
     assert read_models == {f"{table.__name__}Read" for table in _TABLES}
@@ -79,7 +79,10 @@ def test_read_model_has_the_columns_of_its_table(table: type[BaseTable]):
 def _type_and_nullable(annotation: Any) -> tuple[Any, bool]:
     """Splits ``str | None`` into ``(str, True)``, and ``str`` into ``(str, False)``."""
     types = get_args(annotation) or (annotation,)
-    return types[0], type(None) in types
+    first = types[0]
+    if get_origin(first) is Annotated:
+        first = get_args(first)[0]
+    return first, type(None) in types
 
 
 type TableOrMixin = type[BaseTable] | type[BaseMixin]

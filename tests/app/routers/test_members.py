@@ -1,10 +1,17 @@
 import uuid
+from typing import Any
 
 import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from data_upload_template.db import OrganizationMembersDB, OrganizationRole, User
+from data_upload_template.db import (
+    Organization,
+    OrganizationMembersDB,
+    OrganizationRole,
+    OrganizationsDB,
+    User,
+)
 
 READ = OrganizationRole.READ
 WRITE = OrganizationRole.WRITE
@@ -60,6 +67,77 @@ def test_list_is_denied_to_non_member(
     api: TestClient, other_organization_id: uuid.UUID
 ):
     response = api.get(f"/organizations/{other_organization_id}/members")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+# --- get_members_tree -----------------------------------------------------------------
+
+
+def test_members_tree_nests_members_below_their_organization(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
+    other_user: User,
+):
+    suborganization = _suborganization(organizations_db, organization, user)
+    organization_members_db.add_member(
+        user_id=other_user.id, organization_id=suborganization.id, role=READ
+    )
+    department_members = sorted([user, other_user], key=lambda member: member.email)
+
+    response = api.get(f"/organizations/{organization.id}/members/tree")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert _member_shape(response.json()) == (
+        organization.id,
+        [user.id],
+        [(suborganization.id, [member.id for member in department_members], [])],
+    )
+
+
+def test_members_tree_counts_each_user_once(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization_members_db: OrganizationMembersDB,
+    organization: Organization,
+    user: User,
+    other_user: User,
+):
+    suborganization = _suborganization(organizations_db, organization, user)
+    organization_members_db.add_member(
+        user_id=other_user.id, organization_id=suborganization.id, role=READ
+    )
+
+    response = api.get(f"/organizations/{organization.id}/members/tree")
+
+    top = response.json()
+    assert (top["member_count"], top["total_member_count"]) == (1, 2)
+
+
+def test_members_tree_stops_at_max_depth(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    organization: Organization,
+    user: User,
+):
+    suborganization = _suborganization(organizations_db, organization, user)
+    _suborganization(organizations_db, suborganization, user)
+
+    response = api.get(
+        f"/organizations/{organization.id}/members/tree", params={"max_depth": 1}
+    )
+
+    [child] = response.json()["children"]
+    assert (child["id"], child["children"]) == (str(suborganization.id), [])
+
+
+def test_members_tree_needs_membership(
+    api: TestClient, other_organization_id: uuid.UUID
+):
+    response = api.get(f"/organizations/{other_organization_id}/members/tree")
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
@@ -301,3 +379,27 @@ def test_remove_is_denied_without_admin_role(
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert _role(organization_members_db, other_user_id, other_organization_id) == ADMIN
+
+
+type _MemberShape = tuple[uuid.UUID, list[uuid.UUID], list[_MemberShape]]
+
+
+def _member_shape(node: dict[str, Any]) -> _MemberShape:
+    """Reduces a returned members tree to organization ids, member ids and nesting."""
+    return (
+        uuid.UUID(node["id"]),
+        [uuid.UUID(member["user_id"]) for member in node["members"]],
+        [_member_shape(child) for child in node["children"]],
+    )
+
+
+def _suborganization(
+    organizations_db: OrganizationsDB, parent: Organization, admin: User
+) -> Organization:
+    """Creates an organization below ``parent``, in the same tree."""
+    return organizations_db.create(
+        "Below",
+        admin_id=admin.id,
+        parent_id=parent.id,
+        root_id=parent.root_id or parent.id,
+    )

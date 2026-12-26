@@ -3,15 +3,33 @@ import sys
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from importlib.metadata import version
 
 import structlog
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, status
+from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_ID_HEADER = "x-request-id"
+SERVICE = "data-upload-template"
+
+_PROBE_PATHS = frozenset({"/health/checks", "/startup/checks", "/readiness/checks"})
+
+
+def _add_service(
+    _: structlog.types.WrappedLogger, __: str, event_dict: structlog.types.EventDict
+) -> structlog.types.EventDict:
+    """Adds the service's name and version, to tell deployments apart."""
+    event_dict.setdefault("service", SERVICE)
+    event_dict.setdefault("version", _VERSION)
+    return event_dict
+
+
+_VERSION = version(SERVICE)
 
 # Processors shared by structlog loggers and stdlib loggers (uvicorn, libraries).
 _shared_processors: list[structlog.types.Processor] = [
     structlog.contextvars.merge_contextvars,
+    _add_service,
     structlog.stdlib.add_logger_name,
     structlog.stdlib.add_log_level,
     structlog.stdlib.ExtraAdder(),
@@ -124,38 +142,76 @@ def add_request_logging(app: FastAPI) -> None:
     context, so every record logged while handling the request carries them,
     and the id is returned in the response's ``x-request-id`` header.
 
+    The record also names the matched route, such as
+    ``/projects/{project_id}/files``, to group requests by endpoint, and the
+    signed-in user, if any. Health probes are logged at debug level only.
+
     Args:
         app: The application to add the middleware to.
     """
-    logger = structlog.stdlib.get_logger("app.request")
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_log_requests)
 
-    @app.middleware("http")
-    async def log_requests(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        """Binds the request's context, then logs its outcome and duration.
 
-        Raises:
-            Exception: Whatever the endpoint raised, after logging it as failed.
-        """
-        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
-        structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(
-            request_id=request_id, method=request.method, path=request.url.path
-        )
-        start = time.perf_counter()
-        try:
-            response = await call_next(request)
-        except Exception:
-            logger.error("request failed", duration_ms=_elapsed_ms(start))
-            raise
-        response.headers[REQUEST_ID_HEADER] = request_id
-        logger.info(
-            "request completed",
-            status_code=response.status_code,
-            duration_ms=_elapsed_ms(start),
-        )
-        return response
+_request_logger = structlog.stdlib.get_logger("app.request")
+
+
+async def _log_requests(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Binds the request's context, then logs its outcome and duration.
+
+    Every request gets exactly one ``request completed`` record, a crash
+    included. An exception that gets this far was handled by no one inside, so
+    it becomes a 500: it is logged as one and raised on. Its traceback is logged
+    once, at error level, by the handler for unexpected errors, which runs
+    outside this middleware.
+
+    Raises:
+        Exception: Whatever the endpoint raised and no handler inside caught.
+    """
+    request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(
+        request_id=request_id, method=request.method, path=request.url.path
+    )
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        _log_completed(request, status.HTTP_500_INTERNAL_SERVER_ERROR, start)
+        raise
+    response.headers[REQUEST_ID_HEADER] = request_id
+    _log_completed(request, response.status_code, start)
+    return response
+
+
+def _log_completed(request: Request, status_code: int, start: float) -> None:
+    """Writes the request's one ``request completed`` record."""
+    level = logging.DEBUG if request.url.path in _PROBE_PATHS else logging.INFO
+    _request_logger.log(
+        level,
+        "request completed",
+        status_code=status_code,
+        duration_ms=_elapsed_ms(start),
+        **request_fields(request),
+    )
+
+
+def request_fields(request: Request) -> dict[str, str]:
+    """Returns what the endpoint learned about a request: its route and user.
+
+    Only those that are known are included, so a record without a ``user_id``
+    is one with no signed-in user, not one with an empty value.
+
+    The endpoint runs in a copy of the logging context, so values it binds there
+    do not reach this middleware; the user's id travels on ``request.state``.
+    """
+    fields: dict[str, str] = {}
+    if (route := getattr(request.scope.get("route"), "path", None)) is not None:
+        fields["route"] = route
+    if (user_id := getattr(request.state, "user_id", None)) is not None:
+        fields["user_id"] = str(user_id)
+    return fields
 
 
 def _elapsed_ms(start: float) -> float:

@@ -8,10 +8,11 @@ on their own. See the files router for uploading and listing images.
 import uuid
 from typing import Any
 
+import structlog
 from fastapi import APIRouter, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from ...db import ProjectRead
+from ...db import Name, ProjectRead
 from ..dependencies import (
     FilesDBDep,
     OrganizationAccessDep,
@@ -25,6 +26,7 @@ from ..exceptions import ProjectNotFoundError
 from ._shared import Limit, Offset
 
 projects_router = APIRouter(tags=["projects"])
+logger = structlog.stdlib.get_logger(__name__)
 
 _NO_ACCESS: dict[int | str, dict[str, Any]] = {
     status.HTTP_403_FORBIDDEN: {
@@ -36,7 +38,7 @@ _NO_ACCESS: dict[int | str, dict[str, Any]] = {
 class ProjectCreate(BaseModel):
     """Body of a create-project request."""
 
-    name: str = Field(min_length=1, max_length=255)
+    name: Name
     description: str | None = None
 
 
@@ -65,6 +67,11 @@ def create_project(
             organization, or it does not exist.
     """
     project = projects_db.create(organization_id, request.name, request.description)
+    logger.info(
+        "project created",
+        organization_id=str(organization_id),
+        project_id=str(project.id),
+    )
     return ProjectRead.model_validate(project)
 
 
@@ -131,7 +138,7 @@ def get_project(
 class ProjectUpdate(BaseModel):
     """Body of an update-project request; omitted fields are left unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+    name: Name | None = None
     description: str | None = None
 
 
@@ -195,3 +202,4 @@ def delete_project(
         raise ProjectNotFoundError(project_id)
     if keys:
         s3.delete_many(keys)
+    logger.info("project deleted", project_id=str(project_id), files=len(keys))

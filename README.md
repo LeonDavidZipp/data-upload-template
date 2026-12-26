@@ -99,6 +99,20 @@ The tests start their own Postgres, so Docker must be running. S3 is mocked.
 
 `pixi task list` shows all tasks. Commits follow [Conventional Commits](https://www.conventionalcommits.org), from which release-please derives versions and the changelog.
 
+### Dependencies left out to keep the image small
+
+The Docker image only contains what the code uses today. Some optional parts of the libraries are therefore missing. Add them with `pixi add <package>` once a feature needs them:
+
+| Package | Needed for |
+|---|---|
+| `pyarrow` | Polars features built on Arrow, such as `to_arrow()`, `to_pandas()` and `use_pyarrow=True`; it also makes reading Excel files faster |
+| `numpy` | Polars' `to_numpy()` and NumPy functions on columns. It is installed today only because dataframely needs it, so add it yourself before importing it |
+| `pandas` | `to_pandas()`, together with `pyarrow` |
+| `python-multipart` | FastAPI endpoints that take form fields or uploaded files |
+| `email-validator` | Pydantic's `EmailStr` |
+
+FastAPI is installed as `fastapi-core`, without its command-line tool and optional extras. The `uvloop` and `httptools` packages are listed on their own, because uvicorn uses them to serve requests faster.
+
 ## Architecture
 
 ```mermaid

@@ -1,5 +1,6 @@
 import uuid
 
+import structlog
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -26,6 +27,7 @@ from ..uploads import FileClaim, check_claim, check_content, new_upload_key, sto
 from ._shared import Limit, Offset
 
 file_router = APIRouter()
+logger = structlog.stdlib.get_logger(__name__)
 
 
 @file_router.post("/projects/{project_id}/url/upload")
@@ -42,8 +44,16 @@ def get_upload_url(
     form's ``key`` field.
     """
     content_type = check_claim(body, max_bytes=get_settings().max_upload_bytes)
+    key = new_upload_key(project_id, body)
+    logger.info(
+        "upload started",
+        project_id=str(project_id),
+        key=key,
+        size_bytes=body.size_bytes,
+        content_type=content_type,
+    )
     return signer.presign_upload_url(
-        new_upload_key(project_id, body),
+        key,
         content_type=content_type,
         size_bytes=body.size_bytes,
         content_hash=body.content_hash,
@@ -108,6 +118,12 @@ def complete_upload(
             ) from exc
         raise
     s3.delete(body.key)
+    logger.info(
+        "file registered",
+        project_id=str(project_id),
+        file_id=str(file.id),
+        size_bytes=file.size_bytes,
+    )
     return file
 
 
@@ -195,4 +211,10 @@ def delete_files(
     keys = files_db.delete_many(project_id, body.file_ids)
     if keys:
         s3.delete_many(keys.values())
+    logger.info(
+        "files deleted",
+        project_id=str(project_id),
+        requested=len(body.file_ids),
+        deleted=len(keys),
+    )
     return list(keys)
