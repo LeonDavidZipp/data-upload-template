@@ -3,16 +3,33 @@ import sys
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from importlib.metadata import version
 
 import structlog
 from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_ID_HEADER = "x-request-id"
+SERVICE = "data-upload-template"
+
+_PROBE_PATHS = frozenset({"/health/checks", "/startup/checks", "/readiness/checks"})
+
+
+def _add_service(
+    _: structlog.types.WrappedLogger, __: str, event_dict: structlog.types.EventDict
+) -> structlog.types.EventDict:
+    """Adds the service's name and version, to tell deployments apart."""
+    event_dict.setdefault("service", SERVICE)
+    event_dict.setdefault("version", _VERSION)
+    return event_dict
+
+
+_VERSION = version(SERVICE)
 
 # Processors shared by structlog loggers and stdlib loggers (uvicorn, libraries).
 _shared_processors: list[structlog.types.Processor] = [
     structlog.contextvars.merge_contextvars,
+    _add_service,
     structlog.stdlib.add_logger_name,
     structlog.stdlib.add_log_level,
     structlog.stdlib.ExtraAdder(),
@@ -125,6 +142,10 @@ def add_request_logging(app: FastAPI) -> None:
     context, so every record logged while handling the request carries them,
     and the id is returned in the response's ``x-request-id`` header.
 
+    The record also names the matched route, such as
+    ``/projects/{project_id}/files``, to group requests by endpoint, and the
+    signed-in user, if any. Health probes are logged at debug level only.
+
     Args:
         app: The application to add the middleware to.
     """
@@ -151,15 +172,36 @@ async def _log_requests(
     try:
         response = await call_next(request)
     except Exception:
-        _request_logger.error("request failed", duration_ms=_elapsed_ms(start))
+        _request_logger.error(
+            "request failed",
+            duration_ms=_elapsed_ms(start),
+            **_request_fields(request),
+        )
         raise
     response.headers[REQUEST_ID_HEADER] = request_id
-    _request_logger.info(
+    level = logging.DEBUG if request.url.path in _PROBE_PATHS else logging.INFO
+    _request_logger.log(
+        level,
         "request completed",
         status_code=response.status_code,
         duration_ms=_elapsed_ms(start),
+        **_request_fields(request),
     )
     return response
+
+
+def _request_fields(request: Request) -> dict[str, str]:
+    """Returns what the endpoint learned about a request: its route and user.
+
+    The endpoint runs in a copy of the logging context, so values it binds there
+    do not reach this middleware; the user's id travels on ``request.state``.
+    """
+    fields: dict[str, str] = {}
+    if (route := getattr(request.scope.get("route"), "path", None)) is not None:
+        fields["route"] = route
+    if (user_id := getattr(request.state, "user_id", None)) is not None:
+        fields["user_id"] = str(user_id)
+    return fields
 
 
 def _elapsed_ms(start: float) -> float:

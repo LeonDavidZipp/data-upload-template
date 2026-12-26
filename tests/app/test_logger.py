@@ -2,6 +2,7 @@ import json
 import logging
 import uuid
 from collections.abc import Generator
+from importlib.metadata import version
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 from data_upload_template.app.exceptions import add_exception_handlers
 from data_upload_template.app.logger import (
     REQUEST_ID_HEADER,
+    SERVICE,
     add_request_logging,
     configure_logging,
     current_request_id,
@@ -152,6 +154,8 @@ def test_logs_are_json_lines_with_the_shared_fields(capsys: pytest.CaptureFixtur
     assert record["level"] == "info"
     assert record["logger"] == "test.json"
     assert "timestamp" in record
+    assert record["service"] == SERVICE
+    assert record["version"] == version(SERVICE)
 
 
 @pytest.mark.usefixtures("restore_logging")

@@ -14,7 +14,7 @@ from typing import Annotated, Any
 
 import jwt
 import structlog
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import PyJWTError
 from pydantic import ValidationError
@@ -42,8 +42,8 @@ def decode_token(token: str) -> dict[str, Any]:
     Raises:
         HTTPException: 401, if the token is invalid.
     """
-    settings = get_settings()
     try:
+        settings = get_settings()
         public_key = get_jwks_client().get_signing_key_from_jwt(token).key
         return jwt.decode(
             token,
@@ -127,7 +127,20 @@ def get_user(current: CurrentUserDep, users_db: UsersDBDep) -> User:
         raise EmailTakenError(current.email) from exc
 
 
-UserDep = Annotated[User, Depends(get_user)]
+async def bind_user(request: Request, user: Annotated[User, Depends(get_user)]) -> User:
+    """Returns the signed-in user, and adds their id to the request's logs.
+
+    The id is bound to the logging context, which the endpoint and its error
+    handlers log with, and kept on ``request.state`` for the request log. This
+    is async so the binding happens in the request's own context: a sync
+    dependency would bind it in a worker thread's copy, and it would be lost.
+    """
+    request.state.user_id = user.id
+    structlog.contextvars.bind_contextvars(user_id=str(user.id))
+    return user
+
+
+UserDep = Annotated[User, Depends(bind_user)]
 
 
 def require_organization_access(
