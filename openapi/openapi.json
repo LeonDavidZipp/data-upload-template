@@ -1,0 +1,2839 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "FastAPI",
+        "version": "0.1.0"
+    },
+    "paths": {
+        "/health/checks": {
+            "get": {
+                "tags": [
+                    "Health Checks"
+                ],
+                "summary": "Liveness",
+                "description": "Reports that the server is running.\n\nReturns:\n    200 OK with a short message.",
+                "operationId": "liveness_health_checks_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/startup/checks": {
+            "get": {
+                "tags": [
+                    "Health Checks"
+                ],
+                "summary": "Startup",
+                "description": "Reports that the server has started.\n\nReturns:\n    200 OK with a short message.",
+                "operationId": "startup_startup_checks_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/readiness/checks": {
+            "get": {
+                "tags": [
+                    "Health Checks"
+                ],
+                "summary": "Readiness",
+                "description": "Reports whether the server can answer requests, by querying the database.\n\nUnlike :func:`liveness`, a failure here does not mean that restarting the\nserver would help.\n\nReturns:\n    200 OK with a short message.\n\nRaises:\n    DatabaseUnavailableError: If the database cannot be reached.",
+                "operationId": "readiness_readiness_checks_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project_id}/url/upload": {
+            "post": {
+                "summary": "Get Upload Url",
+                "description": "Checks what the client says about a file and returns a form to upload it.\n\nS3 only accepts a file of exactly the stated size, and on AWS the stated hash.\nAfter uploading, register the file with :func:`complete_upload`, using the\nform's ``key`` field.",
+                "operationId": "get_upload_url_projects__project_id__url_upload_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FileClaim"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PresignedUpload"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project_id}/upload/complete": {
+            "post": {
+                "summary": "Complete Upload",
+                "description": "Registers an uploaded file, if its content is what the client says.\n\nAn upload that fails the check is deleted from S3.",
+                "operationId": "complete_upload_projects__project_id__upload_complete_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompleteUploadRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FileRead"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/files/{file_id}/url/download": {
+            "get": {
+                "summary": "Get Download Url",
+                "description": "Returns a link to download a file, for members of its organization.\n\nAnyone holding the link can use it until it expires.",
+                "operationId": "get_download_url_files__file_id__url_download_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "file_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "File Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetDownloadUrlResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project_id}/files": {
+            "get": {
+                "summary": "List Files",
+                "description": "Lists a project's files, newest first, for members of its organization.",
+                "operationId": "list_files_projects__project_id__files_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "The most items to return.",
+                            "default": 50,
+                            "title": "Limit"
+                        },
+                        "description": "The most items to return."
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many items to skip, for paging.",
+                            "default": 0,
+                            "title": "Offset"
+                        },
+                        "description": "How many items to skip, for paging."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/FileRead"
+                                    },
+                                    "title": "Response List Files Projects  Project Id  Files Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/files/{file_id}": {
+            "get": {
+                "summary": "Get File",
+                "description": "Returns what is known about one file, for members of its organization.",
+                "operationId": "get_file_files__file_id__get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "file_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "File Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FileRead"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Delete File",
+                "description": "Deletes a file; needs the write or admin role.\n\nThe record goes first: if removing the content from S3 then fails, the request\nerrors but leaves only an unreferenced object, never a record without content.",
+                "operationId": "delete_file_files__file_id__delete",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "file_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "File Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project_id}/files/delete": {
+            "post": {
+                "summary": "Delete Files",
+                "description": "Deletes several files of a project; needs the write or admin role.\n\nReturns the ids of the deleted files. Ids that do not exist or belong to another\nproject are left out, so repeating a request does no harm. This is a POST because\nmany clients and proxies drop the body of a DELETE.\n\nAs in :func:`delete_file`, the records go first.",
+                "operationId": "delete_files_projects__project_id__files_delete_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeleteFilesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "title": "Response Delete Files Projects  Project Id  Files Delete Post"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/me": {
+            "get": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get Me",
+                "description": "Returns the signed-in user; the first request creates them.\n\nReturns:\n    The user's stored profile.",
+                "operationId": "get_me_me_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserRead"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ]
+            }
+        },
+        "/organizations": {
+            "post": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Create Organization",
+                "description": "Creates an organization with the signed-in user as its admin.\n\nArgs:\n    request: The organization's name and description, and optionally the\n        organization to create it below.\n\nReturns:\n    The new organization, with the user's admin role.\n\nRaises:\n    OrganizationNotFoundError: If the parent does not exist.\n    AccessDeniedError: If the user lacks the admin role in the parent.",
+                "operationId": "create_organization_organizations_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OrganizationCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrganizationWithRole"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The parent organization does not exist"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "List Organizations",
+                "description": "Lists the organizations the signed-in user is a member of, by name.\n\nArgs:\n    limit: The most organizations to return.\n    offset: How many organizations to skip, for paging.\n\nReturns:\n    The organizations on the requested page, with the user's role in each.",
+                "operationId": "list_organizations_organizations_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "The most items to return.",
+                            "default": 50,
+                            "title": "Limit"
+                        },
+                        "description": "The most items to return."
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many items to skip, for paging.",
+                            "default": 0,
+                            "title": "Offset"
+                        },
+                        "description": "How many items to skip, for paging."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OrganizationWithRole"
+                                    },
+                                    "title": "Response List Organizations Organizations Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/all": {
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "List Visible Organizations",
+                "description": "Lists every organization by name, so users can see which exist.\n\nThose the user is not a member of come with ``role`` set to ``null``, and\nonly their name and description are visible: their projects, members and\nstats stay closed.\n\nArgs:\n    limit: The most organizations to return.\n    offset: How many organizations to skip, for paging.\n\nReturns:\n    The organizations on the requested page, with the user's role in each,\n    or ``null`` where they are not a member.",
+                "operationId": "list_visible_organizations_organizations_all_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "The most items to return.",
+                            "default": 50,
+                            "title": "Limit"
+                        },
+                        "description": "The most items to return."
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many items to skip, for paging.",
+                            "default": 0,
+                            "title": "Offset"
+                        },
+                        "description": "How many items to skip, for paging."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OrganizationWithRole"
+                                    },
+                                    "title": "Response List Visible Organizations Organizations All Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}": {
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Get Organization",
+                "description": "Returns one of the signed-in user's organizations.\n\nArgs:\n    organization_id: The organization to return.\n\nReturns:\n    The organization, with the user's role in it.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it does\n        not exist.",
+                "operationId": "get_organization_organizations__organization_id__get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrganizationWithRole"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Update Organization",
+                "description": "Updates an organization's name or description; needs the admin role.\n\nArgs:\n    organization_id: The organization to update.\n    request: The fields to change; omitted ones are left unchanged.\n\nReturns:\n    The updated organization, with the user's role in it.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in the organization, or it\n        does not exist.\n    OrganizationNotFoundError: If it was deleted after the role was checked.",
+                "operationId": "update_organization_organizations__organization_id__patch",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OrganizationUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrganizationWithRole"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Delete Organization",
+                "description": "Deletes an organization with its projects, files and predictions.\n\nNeeds the admin role. The database rows go first: if removing the files\nfrom S3 then fails, the request errors but leaves only unreferenced\nobjects behind.\n\nArgs:\n    organization_id: The organization to delete.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in the organization, or it\n        does not exist.\n    OrganizationNotFoundError: If it was deleted after the role was checked.",
+                "operationId": "delete_organization_organizations__organization_id__delete",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/move": {
+            "post": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Move Organization",
+                "description": "Moves an organization, with everything below it, to another parent.\n\nNeeds the admin role in the organization and in the new parent. Moves stay\nwithin one tree, so top-level organizations cannot be moved.\n\nArgs:\n    organization_id: The organization to move.\n    request: Its new parent.\n\nReturns:\n    The moved organization, with the user's role in it.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in either, or the\n        organization does not exist.\n    OrganizationNotFoundError: If the new parent does not exist.\n    InvalidMoveError: If the organization is a top-level one, or the new\n        parent belongs to another tree.\n    CircularHierarchyError: If the new parent is the organization itself or\n        lies below it.",
+                "operationId": "move_organization_organizations__organization_id__move_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OrganizationMove"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrganizationWithRole"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The parent organization does not exist"
+                    },
+                    "409": {
+                        "description": "The new parent is the organization itself or lies below it"
+                    },
+                    "422": {
+                        "description": "A top-level organization, or a parent in another tree"
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/tree": {
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Get Tree",
+                "description": "Returns an organization with everything below it, nested, for rendering\nthe hierarchy; needs membership in it.\n\nThe whole tree is read with one query and nested here.\n\nArgs:\n    organization_id: The organization at the top of the returned tree.\n    max_depth: How many levels down to go: 1 includes only its children.\n\nReturns:\n    The organization, whose ``children`` hold the organizations directly\n    below it, oldest first, and so on down. Each node also gives its depth\n    and how much lies below it.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it\n        does not exist.\n    OrganizationNotFoundError: If it was deleted after access was checked.",
+                "operationId": "get_tree_organizations__organization_id__tree_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "max_depth",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "How many levels to go; all if omitted.",
+                            "title": "Max Depth"
+                        },
+                        "description": "How many levels to go; all if omitted."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrganizationTree"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/children": {
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "List Children",
+                "description": "Lists the organizations below one, level by level; needs membership in it.\n\nArgs:\n    organization_id: The organization whose descendants to list.\n    max_depth: How many levels down to go: 1 lists only its children.\n\nReturns:\n    The organizations below it, closest first.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it\n        does not exist.",
+                "operationId": "list_children_organizations__organization_id__children_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "max_depth",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "How many levels to go; all if omitted.",
+                            "title": "Max Depth"
+                        },
+                        "description": "How many levels to go; all if omitted."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OrganizationRead"
+                                    },
+                                    "title": "Response List Children Organizations  Organization Id  Children Get"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/parents": {
+            "get": {
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "List Parents",
+                "description": "Lists the organizations above one, up to the top; needs membership in it.\n\nArgs:\n    organization_id: The organization whose ancestors to list.\n    max_depth: How many levels up to go: 1 lists only its parent.\n\nReturns:\n    The organizations above it, from its parent to the top.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it\n        does not exist.",
+                "operationId": "list_parents_organizations__organization_id__parents_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "max_depth",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "How many levels to go; all if omitted.",
+                            "title": "Max Depth"
+                        },
+                        "description": "How many levels to go; all if omitted."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OrganizationRead"
+                                    },
+                                    "title": "Response List Parents Organizations  Organization Id  Parents Get"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/members": {
+            "get": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "List Members",
+                "description": "Lists an organization's members, by email address.\n\nArgs:\n    organization_id: The organization whose members to list.\n    limit: The most members to return.\n    offset: How many members to skip, for paging.\n\nReturns:\n    The members on the requested page, with their roles.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it does\n        not exist.",
+                "operationId": "list_members_organizations__organization_id__members_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "The most items to return.",
+                            "default": 50,
+                            "title": "Limit"
+                        },
+                        "description": "The most items to return."
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many items to skip, for paging.",
+                            "default": 0,
+                            "title": "Offset"
+                        },
+                        "description": "How many items to skip, for paging."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/MemberProfile"
+                                    },
+                                    "title": "Response List Members Organizations  Organization Id  Members Get"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "Add Member",
+                "description": "Adds a user to an organization by email address.\n\nNeeds the admin role. Users can only be added once they have signed in.\n\nArgs:\n    organization_id: The organization to add the user to.\n    request: The user's email address and their role, read by default.\n\nReturns:\n    The new member.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in the organization, or it\n        does not exist.\n    UserNotFoundError: If nobody with this email address has signed in.\n    AlreadyMemberError: If the user is already a member.",
+                "operationId": "add_member_organizations__organization_id__members_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberAdd"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberProfile"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "Nobody with this email"
+                    },
+                    "409": {
+                        "description": "The user already is a member"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/members/tree": {
+            "get": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "Get Members Tree",
+                "description": "Returns an organization's members and those of the organizations below\nit, nested like the hierarchy; needs membership in the organization.\n\nUse ``GET /organizations/{organization_id}/members`` for one organization's\nmembers, page by page. This returns every member list whole, read with one\nquery for the organizations and one for their members.\n\nArgs:\n    organization_id: The organization at the top of the returned tree.\n    max_depth: How many levels down to go: 1 includes only its children.\n\nReturns:\n    The organization with its direct members, whose ``children`` hold the\n    organizations below it with theirs, and so on down.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it\n        does not exist.\n    OrganizationNotFoundError: If it was deleted after access was checked.",
+                "operationId": "get_members_tree_organizations__organization_id__members_tree_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "max_depth",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "How many levels to go; all if omitted.",
+                            "title": "Max Depth"
+                        },
+                        "description": "How many levels to go; all if omitted."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MembersTree"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/members/{user_id}": {
+            "patch": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "Update Member",
+                "description": "Changes a member's role.\n\nNeeds the admin role. An admin can only be given a lesser role while\nanother admin remains.\n\nArgs:\n    organization_id: The member's organization.\n    user_id: The member to change.\n    request: The new role.\n\nReturns:\n    The member with their new role.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in the organization, or it\n        does not exist.\n    MemberNotFoundError: If the user is not a member.\n    LastAdminError: If the member is the organization's only admin.",
+                "operationId": "update_member_organizations__organization_id__members__user_id__patch",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "User Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberProfile"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The user is not a member"
+                    },
+                    "409": {
+                        "description": "The change would leave the organization without an admin"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "Remove Member",
+                "description": "Removes a member from an organization.\n\nNeeds the admin role. An admin can only be removed while another admin\nremains.\n\nArgs:\n    organization_id: The member's organization.\n    user_id: The member to remove.\n\nRaises:\n    AccessDeniedError: If the user lacks the admin role in the organization, or it\n        does not exist.\n    MemberNotFoundError: If the user is not a member.\n    LastAdminError: If the member is the organization's only admin.",
+                "operationId": "remove_member_organizations__organization_id__members__user_id__delete",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "User Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The user is not a member"
+                    },
+                    "409": {
+                        "description": "The change would leave the organization without an admin"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/members/me": {
+            "delete": {
+                "tags": [
+                    "members"
+                ],
+                "summary": "Leave Organization",
+                "description": "Removes the signed-in user from an organization.\n\nAn admin can only leave while another admin remains.\n\nArgs:\n    organization_id: The organization to leave.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it does\n        not exist.\n    MemberNotFoundError: If the user left while the request ran.\n    LastAdminError: If the user is the organization's only admin.",
+                "operationId": "leave_organization_organizations__organization_id__members_me_delete",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "409": {
+                        "description": "The change would leave the organization without an admin"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{organization_id}/projects": {
+            "post": {
+                "tags": [
+                    "projects"
+                ],
+                "summary": "Create Project",
+                "description": "Creates a project in an organization; needs the write or admin role.\n\nArgs:\n    organization_id: The organization to create the project in.\n    request: The project's name and description.\n\nReturns:\n    The new project.\n\nRaises:\n    AccessDeniedError: If the user lacks the write or admin role in the\n        organization, or it does not exist.",
+                "operationId": "create_project_organizations__organization_id__projects_post",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectRead"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "projects"
+                ],
+                "summary": "List Projects",
+                "description": "Lists an organization's projects, newest first.\n\nArgs:\n    organization_id: The organization whose projects to list.\n    limit: The most projects to return.\n    offset: How many projects to skip, for paging.\n\nReturns:\n    The projects on the requested page.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the organization, or it does\n        not exist.",
+                "operationId": "list_projects_organizations__organization_id__projects_get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "organization_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Organization Id"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "The most items to return.",
+                            "default": 50,
+                            "title": "Limit"
+                        },
+                        "description": "The most items to return."
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many items to skip, for paging.",
+                            "default": 0,
+                            "title": "Offset"
+                        },
+                        "description": "How many items to skip, for paging."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ProjectRead"
+                                    },
+                                    "title": "Response List Projects Organizations  Organization Id  Projects Get"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a member of the organization, or lacking the role"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project_id}": {
+            "get": {
+                "tags": [
+                    "projects"
+                ],
+                "summary": "Get Project",
+                "description": "Returns one project.\n\nArgs:\n    project_id: The project to return.\n\nReturns:\n    The project.\n\nRaises:\n    AccessDeniedError: If the user is not a member of the project's organization, or\n        the project does not exist.\n    ProjectNotFoundError: If the project was deleted while the request ran.",
+                "operationId": "get_project_projects__project_id__get",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectRead"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No such project, or not a member of its organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The project was just deleted"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "projects"
+                ],
+                "summary": "Update Project",
+                "description": "Updates a project's name or description; needs the write or admin role.\n\nArgs:\n    project_id: The project to update.\n    request: The fields to change; omitted ones are left unchanged.\n\nReturns:\n    The updated project.\n\nRaises:\n    AccessDeniedError: If the user lacks the write or admin role in the project's\n        organization, or the project does not exist.\n    ProjectNotFoundError: If the project was deleted while the request ran.",
+                "operationId": "update_project_projects__project_id__patch",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectRead"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No such project, or not a member of its organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The project was just deleted"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "projects"
+                ],
+                "summary": "Delete Project",
+                "description": "Deletes a project together with its stored files and their jobs.\n\nNeeds the write or admin role. The database rows go first: if removing\nthe files from S3 then fails, the request errors but leaves only\nunreferenced objects behind, never records pointing at missing files.\n\nArgs:\n    project_id: The project to delete.\n\nRaises:\n    AccessDeniedError: If the user lacks the write or admin role in the project's\n        organization, or the project does not exist.\n    ProjectNotFoundError: If the project was deleted while the request ran.",
+                "operationId": "delete_project_projects__project_id__delete",
+                "security": [
+                    {
+                        "Keycloak": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "project_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Project Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Successful Response"
+                    },
+                    "403": {
+                        "description": "No such project, or not a member of its organization, or lacking the role"
+                    },
+                    "404": {
+                        "description": "The project was just deleted"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "CompleteUploadRequest": {
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f/\\\\]+$",
+                        "title": "Filename"
+                    },
+                    "size_bytes": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0.0,
+                        "title": "Size Bytes"
+                    },
+                    "content_hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Content Hash"
+                    },
+                    "content_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Content Type"
+                    },
+                    "key": {
+                        "type": "string",
+                        "title": "Key"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "filename",
+                    "size_bytes",
+                    "content_hash",
+                    "key"
+                ],
+                "title": "CompleteUploadRequest"
+            },
+            "DeleteFilesRequest": {
+                "properties": {
+                    "file_ids": {
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "type": "array",
+                        "maxItems": 1000,
+                        "minItems": 1,
+                        "title": "File Ids"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file_ids"
+                ],
+                "title": "DeleteFilesRequest",
+                "description": "Body of a delete-files request."
+            },
+            "FileClaim": {
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f/\\\\]+$",
+                        "title": "Filename"
+                    },
+                    "size_bytes": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0.0,
+                        "title": "Size Bytes"
+                    },
+                    "content_hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Content Hash"
+                    },
+                    "content_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Content Type"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "filename",
+                    "size_bytes",
+                    "content_hash"
+                ],
+                "title": "FileClaim",
+                "description": "What the client says about a file. Nothing here is proven yet.\n\nAttributes:\n    filename: The file's name, without a path.\n    size_bytes: The file's size in bytes.\n    content_hash: The SHA-256 of the file's content, as 64 lowercase hex\n        characters.\n    content_type: The file's media type, if the browser knows it."
+            },
+            "FileRead": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Project Id"
+                    },
+                    "key": {
+                        "type": "string",
+                        "title": "Key"
+                    },
+                    "filename": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Filename"
+                    },
+                    "content_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Content Type"
+                    },
+                    "content_hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Content Hash"
+                    },
+                    "size_bytes": {
+                        "type": "integer",
+                        "title": "Size Bytes"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "project_id",
+                    "key",
+                    "filename",
+                    "content_type",
+                    "content_hash",
+                    "size_bytes",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "FileRead",
+                "description": "Every column of :class:`File`."
+            },
+            "GetDownloadUrlResponse": {
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "title": "Url"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "url"
+                ],
+                "title": "GetDownloadUrlResponse"
+            },
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "MemberAdd": {
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$",
+                        "title": "Email"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/OrganizationRole",
+                        "default": "read"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "email"
+                ],
+                "title": "MemberAdd",
+                "description": "Body of an add-member request."
+            },
+            "MemberProfile": {
+                "properties": {
+                    "user_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "User Id"
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$",
+                        "title": "Email"
+                    },
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name"
+                    },
+                    "preferred_username": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Preferred Username"
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/OrganizationRole"
+                    },
+                    "joined_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Joined At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "user_id",
+                    "email",
+                    "name",
+                    "preferred_username",
+                    "role",
+                    "joined_at"
+                ],
+                "title": "MemberProfile",
+                "description": "A member of an organization."
+            },
+            "MemberUpdate": {
+                "properties": {
+                    "role": {
+                        "$ref": "#/components/schemas/OrganizationRole"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "role"
+                ],
+                "title": "MemberUpdate",
+                "description": "Body of an update-member request."
+            },
+            "MembersTree": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "parent_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent Id"
+                    },
+                    "root_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Root Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "title": "Depth"
+                    },
+                    "children": {
+                        "items": {
+                            "$ref": "#/components/schemas/MembersTree"
+                        },
+                        "type": "array",
+                        "title": "Children",
+                        "default": []
+                    },
+                    "members": {
+                        "items": {
+                            "$ref": "#/components/schemas/MemberProfile"
+                        },
+                        "type": "array",
+                        "title": "Members"
+                    },
+                    "child_count": {
+                        "type": "integer",
+                        "title": "Child Count",
+                        "description": "How many organizations are directly below it.",
+                        "readOnly": true
+                    },
+                    "descendant_count": {
+                        "type": "integer",
+                        "title": "Descendant Count",
+                        "description": "How many organizations are below it, on all levels.",
+                        "readOnly": true
+                    },
+                    "height": {
+                        "type": "integer",
+                        "title": "Height",
+                        "description": "How many levels lie below it; 0 if nothing does.",
+                        "readOnly": true
+                    },
+                    "member_count": {
+                        "type": "integer",
+                        "title": "Member Count",
+                        "description": "How many users are assigned directly to this organization.",
+                        "readOnly": true
+                    },
+                    "total_member_count": {
+                        "type": "integer",
+                        "title": "Total Member Count",
+                        "description": "How many different users belong to it or any organization below it.",
+                        "readOnly": true
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "parent_id",
+                    "root_id",
+                    "name",
+                    "description",
+                    "created_at",
+                    "updated_at",
+                    "depth",
+                    "members",
+                    "child_count",
+                    "descendant_count",
+                    "height",
+                    "member_count",
+                    "total_member_count"
+                ],
+                "title": "MembersTree",
+                "description": "An organization with its own members, and those of the organizations\nbelow it, nested level by level.\n\nEach node lists only the users assigned to that organization itself, so a\nuser who belongs to several appears in each of them.\n\nAttributes:\n    members: The users assigned directly to this organization, by email.\n    children: The organizations directly below it, oldest first."
+            },
+            "OrganizationCreate": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "parent_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent Id",
+                        "description": "The organization to create it below; needs the admin role there."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "OrganizationCreate",
+                "description": "Body of a create-organization request."
+            },
+            "OrganizationMove": {
+                "properties": {
+                    "parent_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Parent Id",
+                        "description": "The organization to move it below, in the same tree; needs the admin role there."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "parent_id"
+                ],
+                "title": "OrganizationMove",
+                "description": "Body of a move-organization request."
+            },
+            "OrganizationRead": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "parent_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent Id"
+                    },
+                    "root_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Root Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "parent_id",
+                    "root_id",
+                    "name",
+                    "description",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "OrganizationRead",
+                "description": "Every column of :class:`Organization`."
+            },
+            "OrganizationRole": {
+                "type": "string",
+                "enum": [
+                    "read",
+                    "write",
+                    "admin"
+                ],
+                "title": "OrganizationRole"
+            },
+            "OrganizationTree": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "parent_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent Id"
+                    },
+                    "root_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Root Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "title": "Depth"
+                    },
+                    "children": {
+                        "items": {
+                            "$ref": "#/components/schemas/OrganizationTree"
+                        },
+                        "type": "array",
+                        "title": "Children",
+                        "default": []
+                    },
+                    "child_count": {
+                        "type": "integer",
+                        "title": "Child Count",
+                        "description": "How many organizations are directly below it.",
+                        "readOnly": true
+                    },
+                    "descendant_count": {
+                        "type": "integer",
+                        "title": "Descendant Count",
+                        "description": "How many organizations are below it, on all levels.",
+                        "readOnly": true
+                    },
+                    "height": {
+                        "type": "integer",
+                        "title": "Height",
+                        "description": "How many levels lie below it; 0 if nothing does.",
+                        "readOnly": true
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "parent_id",
+                    "root_id",
+                    "name",
+                    "description",
+                    "created_at",
+                    "updated_at",
+                    "depth",
+                    "child_count",
+                    "descendant_count",
+                    "height"
+                ],
+                "title": "OrganizationTree",
+                "description": "An organization with the organizations below it, nested level by level.\n\nEvery node describes its own subtree, so a frontend can, for example, show\na count next to a collapsed branch without walking it. The counts cover only\nwhat was returned: with a ``max_depth``, deeper organizations are left out.\n\nAttributes:\n    depth: How far below the requested organization it is; 0 for that one.\n    children: The organizations directly below it, oldest first."
+            },
+            "OrganizationUpdate": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    }
+                },
+                "type": "object",
+                "title": "OrganizationUpdate",
+                "description": "Body of an update-organization request; omitted fields are left unchanged."
+            },
+            "OrganizationWithRole": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "parent_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Parent Id"
+                    },
+                    "root_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Root Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    },
+                    "role": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/OrganizationRole"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "parent_id",
+                    "root_id",
+                    "name",
+                    "description",
+                    "created_at",
+                    "updated_at",
+                    "role"
+                ],
+                "title": "OrganizationWithRole",
+                "description": "An organization, with the signed-in user's role in it.\n\n``role`` is ``null`` only in ``GET /organizations/all``, for those the user\nis not a member of."
+            },
+            "PresignedUpload": {
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "title": "Url"
+                    },
+                    "fields": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Fields"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "url",
+                    "fields"
+                ],
+                "title": "PresignedUpload",
+                "description": "A form for uploading one object directly to S3.\n\nSend a ``multipart/form-data`` POST to :attr:`url` with every entry of\n:attr:`fields`, followed by the file as a field named ``file``.\n\nAttributes:\n    url: Where to post the form.\n    fields: The form fields to send before the file."
+            },
+            "ProjectCreate": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "ProjectCreate",
+                "description": "Body of a create-project request."
+            },
+            "ProjectRead": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "organization_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Organization Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "organization_id",
+                    "name",
+                    "description",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "ProjectRead",
+                "description": "Every column of :class:`Project`."
+            },
+            "ProjectUpdate": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    }
+                },
+                "type": "object",
+                "title": "ProjectUpdate",
+                "description": "Body of an update-project request; omitted fields are left unchanged."
+            },
+            "UserRead": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "keycloak_id": {
+                        "type": "string",
+                        "title": "Keycloak Id"
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$",
+                        "title": "Email"
+                    },
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name"
+                    },
+                    "preferred_username": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Preferred Username"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "keycloak_id",
+                    "email",
+                    "name",
+                    "preferred_username",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "UserRead",
+                "description": "Every column of :class:`User`."
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    },
+                    "input": {
+                        "title": "Input"
+                    },
+                    "ctx": {
+                        "type": "object",
+                        "title": "Context"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            }
+        },
+        "securitySchemes": {
+            "Keycloak": {
+                "type": "http",
+                "scheme": "bearer"
+            }
+        }
+    }
+}
