@@ -4,7 +4,13 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, IntegrityError
 
-from data_upload_template.db import File, FilesDB, Organization, ProjectsDB
+from data_upload_template.db import (
+    File,
+    FilesDB,
+    Organization,
+    OrganizationsDB,
+    ProjectsDB,
+)
 from tests._db import create_project, database_time
 from tests.db._helpers import CONTENT_HASH, PAGES, SIZE_BYTES
 
@@ -259,6 +265,47 @@ def test_list_organization_keys_excludes_other_organizations(
     _create_files(files_db, other_project_id, 1)
 
     assert files_db.list_organization_keys(organization.id) == [file.key]
+
+
+def test_list_organization_keys_covers_organizations_below(
+    files_db: FilesDB,
+    organizations_db: OrganizationsDB,
+    projects_db: ProjectsDB,
+    organization: Organization,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+):
+    below = organizations_db.create(
+        "Below", admin_id=user_id, parent_id=organization.id, root_id=organization.id
+    )
+    further_below = organizations_db.create(
+        "Further below", admin_id=user_id, parent_id=below.id, root_id=organization.id
+    )
+    files = _create_files(files_db, project_id, 1)
+    for suborganization in (below, further_below):
+        project = create_project(projects_db, suborganization)
+        files += _create_files(files_db, project.id, 1)
+
+    keys = files_db.list_organization_keys(organization.id)
+
+    assert sorted(keys) == sorted(file.key for file in files)
+
+
+def test_list_organization_keys_leaves_out_organizations_above(
+    files_db: FilesDB,
+    organizations_db: OrganizationsDB,
+    projects_db: ProjectsDB,
+    organization: Organization,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+):
+    below = organizations_db.create(
+        "Below", admin_id=user_id, parent_id=organization.id, root_id=organization.id
+    )
+    _create_files(files_db, project_id, 1)
+    [file] = _create_files(files_db, create_project(projects_db, below).id, 1)
+
+    assert files_db.list_organization_keys(below.id) == [file.key]
 
 
 def test_list_organization_keys_nonexistent_is_empty(files_db: FilesDB):

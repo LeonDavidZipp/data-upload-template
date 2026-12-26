@@ -7,13 +7,16 @@ from fastapi.testclient import TestClient
 
 from data_upload_template.db import (
     File,
+    FilesDB,
     Organization,
     OrganizationMembersDB,
     OrganizationRole,
     OrganizationsDB,
+    ProjectsDB,
     User,
 )
 from data_upload_template.s3 import S3, S3ObjectNotFoundError
+from tests._db import create_file, create_project
 
 CONTENT = b"name,size\nAda,1\n"
 NEW_NAME = "New"
@@ -204,6 +207,27 @@ def test_update_is_denied_without_admin_role(
 
 
 # --- delete_organization --------------------------------------------------------------
+
+
+def test_delete_also_removes_the_stored_files_below(
+    api: TestClient,
+    organizations_db: OrganizationsDB,
+    projects_db: ProjectsDB,
+    files_db: FilesDB,
+    s3: S3,
+    organization: Organization,
+    user_id: uuid.UUID,
+):
+    suborganization = _below(organizations_db, organization, user_id)
+    file = create_file(files_db, create_project(projects_db, suborganization))
+    s3.upload(file.key, CONTENT)
+
+    response = api.delete(f"/organizations/{organization.id}")
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    assert organizations_db.get(suborganization.id) is None
+    with pytest.raises(S3ObjectNotFoundError):
+        s3.download(file.key)
 
 
 def test_delete_removes_organization_and_only_its_stored_files(

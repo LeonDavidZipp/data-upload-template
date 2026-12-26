@@ -1,10 +1,11 @@
 import uuid
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from .base import BaseDB, Page
 from .models import File, Project
+from .organizations import child_tree
 
 
 class FilesDB(BaseDB):
@@ -141,23 +142,31 @@ class FilesDB(BaseDB):
             return self._page(session, query, limit=limit, offset=offset)
 
     def list_organization_keys(self, organization_id: uuid.UUID) -> list[str]:
-        """Returns the S3 keys of all files of all projects of an organization.
+        """Returns the S3 keys of all files of an organization and of every
+        organization below it.
 
         Only the keys are read, not the file records, for example to delete the
-        objects together with the organization.
+        objects together with the organization: deleting it deletes those below
+        it too.
 
         Args:
             organization_id: The organization's id.
 
         Returns:
-            The keys, in no particular order; empty if the organization has no
-            files or does not exist.
+            The keys, in no particular order; empty if neither it nor those below
+            it have files, or it does not exist.
         """
+        below = child_tree(organization_id, None)
         query = (
             select(File.key)
             .select_from(File)
             .join(Project, File.project_id == Project.id)
-            .where(Project.organization_id == organization_id)
+            .where(
+                or_(
+                    Project.organization_id == organization_id,
+                    Project.organization_id.in_(select(below.c.id)),
+                )
+            )
         )
         with self._sessions() as session:
             return list(session.scalars(query))

@@ -176,7 +176,7 @@ class OrganizationsDB(BaseDB):
             The organizations, level by level and oldest first within a level;
             empty if it has none or does not exist.
         """
-        tree = _child_tree(id, max_depth)
+        tree = child_tree(id, max_depth)
         query = (
             select(Organization)
             .select_from(Organization)
@@ -203,7 +203,7 @@ class OrganizationsDB(BaseDB):
             The ids, in the same order as :meth:`list_children`; empty if it has
             none or does not exist.
         """
-        tree = _child_tree(id, max_depth)
+        tree = child_tree(id, max_depth)
         query = (
             select(Organization.id)
             .select_from(Organization)
@@ -277,10 +277,12 @@ class OrganizationsDB(BaseDB):
             return self._page(session, query, limit=limit, offset=offset)
 
     def delete(self, id: uuid.UUID) -> bool:
-        """Deletes an organization with its memberships, projects and file
-        records.
+        """Deletes an organization with everything below it: its
+        suborganizations, and the memberships, projects and file records of all
+        of them.
 
-        The files themselves stay in S3; delete them there separately.
+        The files themselves stay in S3; delete them there separately, with the
+        keys from :meth:`FilesDB.list_organization_keys`.
 
         Args:
             id: The organization's id.
@@ -316,7 +318,7 @@ def _is_circular(id: uuid.UUID, parent_id: uuid.UUID | None) -> ColumnElement[bo
     return select(ancestors.c.id).where(ancestors.c.id == id).exists()
 
 
-def _child_tree(
+def child_tree(
     id: uuid.UUID, max_depth: int | None
 ) -> CTE[ReadOnlyColumnCollection[str, KeyedColumnElement[Any]]]:
     """Builds a recursive query of the organizations below one.
