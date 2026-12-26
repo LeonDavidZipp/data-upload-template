@@ -355,6 +355,9 @@ class DatabaseUnavailableError(AppError):
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     """Answers with the error's status and message, logged at info level.
 
+    If the error was raised from another one, such as a parsing error turned into
+    a 422, the log names that cause too; the client only sees the error itself.
+
     Args:
         request: The request that failed.
         exc: The error raised while handling it.
@@ -367,6 +370,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         error=type(exc).__name__,
         status_code=exc.status_code,
         detail=exc.detail,
+        **_cause(exc),
     )
     return _error_response(request, exc.status_code, exc.detail, type(exc).__name__)
 
@@ -395,8 +399,9 @@ async def circular_hierarchy_handler(
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Answers any other exception with a bare 500, and logs its traceback.
 
-    The response names only the exception's type, never its message, which
-    may hold internal details.
+    The log has the exception's type, message and traceback. The response has
+    none of them, since they may reveal internal details: its ``error`` is
+    always ``InternalServerError``.
 
     Args:
         request: The request that failed.
@@ -410,8 +415,20 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
         request,
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         "Internal server error",
-        type(exc).__name__,
+        "InternalServerError",
     )
+
+
+def _cause(exc: BaseException) -> dict[str, str]:
+    """Returns the error an exception was raised from, for its log record.
+
+    Returns:
+        ``cause``, such as ``"InvalidOperationError: conversion from `str` to
+        `i64` failed"``, or nothing if it was not raised from another error.
+    """
+    if exc.__cause__ is None:
+        return {}
+    return {"cause": f"{type(exc.__cause__).__name__}: {exc.__cause__}"}
 
 
 def _error_response(

@@ -17,7 +17,6 @@ from io import BytesIO
 from pathlib import PurePath
 from typing import Annotated
 
-import structlog
 from fastapi import UploadFile
 from polars.exceptions import PanicException
 from pydantic import BaseModel, Field
@@ -30,8 +29,6 @@ from .exceptions import (
     InvalidUploadKeyError,
     UnsupportedUploadError,
 )
-
-logger = structlog.stdlib.get_logger(__name__)
 
 _CONTENT_TYPES = {
     ".csv": ("text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"),
@@ -121,7 +118,6 @@ def check_content(claim: FileClaim, data: bytes) -> None:
             _check_text(data)
         scan_file(UploadFile(BytesIO(data), filename=claim.filename)).collect()
     except (Exception, PanicException) as exc:
-        logger.info("upload unreadable", extension=claim.extension, reason=str(exc))
         raise FileContentMismatchError(
             f"content is not a readable {claim.extension} file"
         ) from exc
