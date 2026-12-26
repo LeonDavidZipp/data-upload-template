@@ -113,14 +113,26 @@ def test_completed_request_is_logged_once(logged_api: TestClient):
     assert record["duration_ms"] >= 0
 
 
-def test_failed_request_is_logged_as_error(logged_api: TestClient):
+def test_crashed_request_is_logged_as_completed_with_500(logged_api: TestClient):
     with structlog.testing.capture_logs() as logs:
         with pytest.raises(RuntimeError):
             logged_api.get("/fail")
 
     [record] = logs
-    assert record["event"] == "request failed"
-    assert record["log_level"] == "error"
+    assert record["event"] == "request completed"
+    assert record["log_level"] == "info"
+    assert record["status_code"] == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
+def test_crash_is_logged_at_error_level_once(logged_app: FastAPI):
+    add_exception_handlers(logged_app)
+    api = TestClient(logged_app, raise_server_exceptions=False)
+
+    with structlog.testing.capture_logs() as logs:
+        api.get("/fail")
+
+    [error] = [record for record in logs if record["log_level"] == "error"]
+    assert error["event"] == "unhandled exception"
 
 
 def test_error_response_carries_the_request_id(logged_app: FastAPI):

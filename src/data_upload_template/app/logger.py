@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from importlib.metadata import version
 
 import structlog
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, status
 from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_ID_HEADER = "x-request-id"
@@ -160,8 +160,14 @@ async def _log_requests(
 ) -> Response:
     """Binds the request's context, then logs its outcome and duration.
 
+    Every request gets exactly one ``request completed`` record, a crash
+    included. An exception that gets this far was handled by no one inside, so
+    it becomes a 500: it is logged as one and raised on. Its traceback is logged
+    once, at error level, by the handler for unexpected errors, which runs
+    outside this middleware.
+
     Raises:
-        Exception: Whatever the endpoint raised, after logging it as failed.
+        Exception: Whatever the endpoint raised and no handler inside caught.
     """
     request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
     structlog.contextvars.clear_contextvars()
@@ -172,22 +178,23 @@ async def _log_requests(
     try:
         response = await call_next(request)
     except Exception:
-        _request_logger.error(
-            "request failed",
-            duration_ms=_elapsed_ms(start),
-            **request_fields(request),
-        )
+        _log_completed(request, status.HTTP_500_INTERNAL_SERVER_ERROR, start)
         raise
     response.headers[REQUEST_ID_HEADER] = request_id
+    _log_completed(request, response.status_code, start)
+    return response
+
+
+def _log_completed(request: Request, status_code: int, start: float) -> None:
+    """Writes the request's one ``request completed`` record."""
     level = logging.DEBUG if request.url.path in _PROBE_PATHS else logging.INFO
     _request_logger.log(
         level,
         "request completed",
-        status_code=response.status_code,
+        status_code=status_code,
         duration_ms=_elapsed_ms(start),
         **request_fields(request),
     )
-    return response
 
 
 def request_fields(request: Request) -> dict[str, str]:
