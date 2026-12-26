@@ -82,9 +82,9 @@ def test_members_tree_nests_members_below_their_organization(
     user: User,
     other_user: User,
 ):
-    department = _suborganization(organizations_db, organization, user)
+    suborganization = _suborganization(organizations_db, organization, user)
     organization_members_db.add_member(
-        user_id=other_user.id, organization_id=department.id, role=READ
+        user_id=other_user.id, organization_id=suborganization.id, role=READ
     )
     department_members = sorted([user, other_user], key=lambda member: member.email)
 
@@ -94,7 +94,7 @@ def test_members_tree_nests_members_below_their_organization(
     assert _member_shape(response.json()) == (
         organization.id,
         [user.id],
-        [(department.id, [member.id for member in department_members], [])],
+        [(suborganization.id, [member.id for member in department_members], [])],
     )
 
 
@@ -106,9 +106,9 @@ def test_members_tree_counts_each_user_once(
     user: User,
     other_user: User,
 ):
-    department = _suborganization(organizations_db, organization, user)
+    suborganization = _suborganization(organizations_db, organization, user)
     organization_members_db.add_member(
-        user_id=other_user.id, organization_id=department.id, role=READ
+        user_id=other_user.id, organization_id=suborganization.id, role=READ
     )
 
     response = api.get(f"/organizations/{organization.id}/members/tree")
@@ -123,15 +123,15 @@ def test_members_tree_stops_at_max_depth(
     organization: Organization,
     user: User,
 ):
-    department = _suborganization(organizations_db, organization, user)
-    _suborganization(organizations_db, department, user)
+    suborganization = _suborganization(organizations_db, organization, user)
+    _suborganization(organizations_db, suborganization, user)
 
     response = api.get(
         f"/organizations/{organization.id}/members/tree", params={"max_depth": 1}
     )
 
     [child] = response.json()["children"]
-    assert (child["id"], child["children"]) == (str(department.id), [])
+    assert (child["id"], child["children"]) == (str(suborganization.id), [])
 
 
 def test_members_tree_needs_membership(

@@ -23,7 +23,7 @@ NEW_NAME = "New"
 
 
 @pytest.fixture
-def department(
+def suborganization(
     organizations_db: OrganizationsDB, organization: Organization, user_id: uuid.UUID
 ) -> Organization:
     """Returns an organization below ``organization``; the user is its admin."""
@@ -31,11 +31,11 @@ def department(
 
 
 @pytest.fixture
-def team(
-    organizations_db: OrganizationsDB, department: Organization, user_id: uuid.UUID
+def subsuborganization(
+    organizations_db: OrganizationsDB, suborganization: Organization, user_id: uuid.UUID
 ) -> Organization:
-    """Returns an organization below ``department``; the user is its admin."""
-    return _below(organizations_db, department, user_id)
+    """Returns an organization below ``suborganization``; the user is its admin."""
+    return _below(organizations_db, suborganization, user_id)
 
 
 # --- create_organization --------------------------------------------------------------
@@ -69,18 +69,18 @@ def test_create_rejects_invalid_name(
 
 
 def test_create_below_parent_sets_parent_and_root(
-    api: TestClient, organizations_db: OrganizationsDB, department: Organization
+    api: TestClient, organizations_db: OrganizationsDB, suborganization: Organization
 ):
     response = api.post(
-        "/organizations", json={"name": NEW_NAME, "parent_id": str(department.id)}
+        "/organizations", json={"name": NEW_NAME, "parent_id": str(suborganization.id)}
     )
 
     assert response.status_code == status.HTTP_201_CREATED
     stored = organizations_db.get(uuid.UUID(response.json()["id"]))
     assert stored is not None
-    assert stored.parent_id == department.id
-    assert stored.root_id == department.root_id
-    assert response.json()["root_id"] == str(department.root_id)
+    assert stored.parent_id == suborganization.id
+    assert stored.root_id == suborganization.root_id
+    assert response.json()["root_id"] == str(suborganization.root_id)
 
 
 @pytest.mark.usefixtures("write_role")
@@ -216,9 +216,8 @@ def test_delete_also_removes_the_stored_files_below(
     files_db: FilesDB,
     s3: S3,
     organization: Organization,
-    user_id: uuid.UUID,
+    suborganization: Organization,
 ):
-    suborganization = _below(organizations_db, organization, user_id)
     file = create_file(files_db, create_project(projects_db, suborganization))
     s3.upload(file.key, CONTENT)
 
@@ -296,18 +295,19 @@ def test_move_places_organization_below_new_parent(
     organizations_db: OrganizationsDB,
     organization: Organization,
     user_id: uuid.UUID,
-    team: Organization,
+    subsuborganization: Organization,
 ):
     new_parent = _below(organizations_db, organization, user_id)
 
     response = api.post(
-        f"/organizations/{team.id}/move", json={"parent_id": str(new_parent.id)}
+        f"/organizations/{subsuborganization.id}/move",
+        json={"parent_id": str(new_parent.id)},
     )
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["parent_id"] == str(new_parent.id)
     assert response.json()["role"] == OrganizationRole.ADMIN
-    moved = organizations_db.get(team.id)
+    moved = organizations_db.get(subsuborganization.id)
     assert moved is not None
     assert moved.parent_id == new_parent.id
     assert moved.root_id == organization.id
@@ -316,26 +316,27 @@ def test_move_places_organization_below_new_parent(
 def test_move_below_its_own_descendant_conflicts(
     api: TestClient,
     organizations_db: OrganizationsDB,
-    department: Organization,
-    team: Organization,
+    suborganization: Organization,
+    subsuborganization: Organization,
 ):
     response = api.post(
-        f"/organizations/{department.id}/move", json={"parent_id": str(team.id)}
+        f"/organizations/{suborganization.id}/move",
+        json={"parent_id": str(subsuborganization.id)},
     )
 
     assert response.status_code == status.HTTP_409_CONFLICT
     assert response.json()["error"] == "CircularHierarchyError"
-    unchanged = organizations_db.get(department.id)
+    unchanged = organizations_db.get(suborganization.id)
     assert unchanged is not None
-    assert unchanged.parent_id == department.parent_id
+    assert unchanged.parent_id == suborganization.parent_id
 
 
 def test_move_of_top_level_organization_is_rejected(
-    api: TestClient, organization: Organization, department: Organization
+    api: TestClient, organization: Organization, suborganization: Organization
 ):
     response = api.post(
         f"/organizations/{organization.id}/move",
-        json={"parent_id": str(department.id)},
+        json={"parent_id": str(suborganization.id)},
     )
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
@@ -346,12 +347,13 @@ def test_move_into_another_tree_is_rejected(
     api: TestClient,
     organizations_db: OrganizationsDB,
     user_id: uuid.UUID,
-    department: Organization,
+    suborganization: Organization,
 ):
     other_tree = organizations_db.create(NEW_NAME, admin_id=user_id)
 
     response = api.post(
-        f"/organizations/{department.id}/move", json={"parent_id": str(other_tree.id)}
+        f"/organizations/{suborganization.id}/move",
+        json={"parent_id": str(other_tree.id)},
     )
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
@@ -363,12 +365,13 @@ def test_move_needs_admin_role_in_new_parent(
     organizations_db: OrganizationsDB,
     organization: Organization,
     other_user: User,
-    team: Organization,
+    subsuborganization: Organization,
 ):
     new_parent = _below(organizations_db, organization, other_user.id)
 
     response = api.post(
-        f"/organizations/{team.id}/move", json={"parent_id": str(new_parent.id)}
+        f"/organizations/{subsuborganization.id}/move",
+        json={"parent_id": str(new_parent.id)},
     )
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
@@ -392,17 +395,18 @@ def test_move_needs_admin_role_in_organization(
 
 
 def test_move_below_nonexistent_parent_is_not_found(
-    api: TestClient, organizations_db: OrganizationsDB, team: Organization
+    api: TestClient, organizations_db: OrganizationsDB, subsuborganization: Organization
 ):
     response = api.post(
-        f"/organizations/{team.id}/move", json={"parent_id": str(uuid.uuid4())}
+        f"/organizations/{subsuborganization.id}/move",
+        json={"parent_id": str(uuid.uuid4())},
     )
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
     assert response.json()["error"] == "OrganizationNotFoundError"
-    unchanged = organizations_db.get(team.id)
+    unchanged = organizations_db.get(subsuborganization.id)
     assert unchanged is not None
-    assert unchanged.parent_id == team.parent_id
+    assert unchanged.parent_id == subsuborganization.parent_id
 
 
 # --- list_children and list_parents ---------------------------------------------------
@@ -411,36 +415,36 @@ def test_move_below_nonexistent_parent_is_not_found(
 def test_children_lists_all_levels_closest_first(
     api: TestClient,
     organization: Organization,
-    department: Organization,
-    team: Organization,
+    suborganization: Organization,
+    subsuborganization: Organization,
 ):
     response = api.get(f"/organizations/{organization.id}/children")
 
     assert response.status_code == status.HTTP_200_OK
-    assert _listed_ids(response.json()) == [department.id, team.id]
+    assert _listed_ids(response.json()) == [suborganization.id, subsuborganization.id]
 
 
-@pytest.mark.usefixtures("team")
+@pytest.mark.usefixtures("subsuborganization")
 def test_children_stops_at_max_depth(
-    api: TestClient, organization: Organization, department: Organization
+    api: TestClient, organization: Organization, suborganization: Organization
 ):
     response = api.get(
         f"/organizations/{organization.id}/children", params={"max_depth": 1}
     )
 
-    assert _listed_ids(response.json()) == [department.id]
+    assert _listed_ids(response.json()) == [suborganization.id]
 
 
 def test_parents_lists_up_to_the_top(
     api: TestClient,
     organization: Organization,
-    department: Organization,
-    team: Organization,
+    suborganization: Organization,
+    subsuborganization: Organization,
 ):
-    response = api.get(f"/organizations/{team.id}/parents")
+    response = api.get(f"/organizations/{subsuborganization.id}/parents")
 
     assert response.status_code == status.HTTP_200_OK
-    assert _listed_ids(response.json()) == [department.id, organization.id]
+    assert _listed_ids(response.json()) == [suborganization.id, organization.id]
 
 
 @pytest.mark.parametrize("direction", ["children", "parents", "tree"])
@@ -469,15 +473,15 @@ def test_tree_rejects_invalid_max_depth(
 def test_tree_nests_each_level_below_its_parent(
     api: TestClient,
     organization: Organization,
-    department: Organization,
-    team: Organization,
+    suborganization: Organization,
+    subsuborganization: Organization,
 ):
     response = api.get(f"/organizations/{organization.id}/tree")
 
     assert response.status_code == status.HTTP_200_OK
     assert _shape(response.json()) == (
         organization.id,
-        [(department.id, [(team.id, [])])],
+        [(suborganization.id, [(subsuborganization.id, [])])],
     )
 
 
@@ -486,7 +490,7 @@ def test_tree_keeps_siblings_oldest_first(
     organizations_db: OrganizationsDB,
     organization: Organization,
     user_id: uuid.UUID,
-    department: Organization,
+    suborganization: Organization,
 ):
     sibling = _below(organizations_db, organization, user_id)
 
@@ -494,27 +498,30 @@ def test_tree_keeps_siblings_oldest_first(
 
     assert _shape(response.json()) == (
         organization.id,
-        [(department.id, []), (sibling.id, [])],
+        [(suborganization.id, []), (sibling.id, [])],
     )
 
 
-@pytest.mark.usefixtures("team")
+@pytest.mark.usefixtures("subsuborganization")
 def test_tree_stops_at_max_depth(
-    api: TestClient, organization: Organization, department: Organization
+    api: TestClient, organization: Organization, suborganization: Organization
 ):
     response = api.get(
         f"/organizations/{organization.id}/tree", params={"max_depth": 1}
     )
 
-    assert _shape(response.json()) == (organization.id, [(department.id, [])])
+    assert _shape(response.json()) == (organization.id, [(suborganization.id, [])])
 
 
 def test_tree_starts_at_the_requested_organization(
-    api: TestClient, department: Organization, team: Organization
+    api: TestClient, suborganization: Organization, subsuborganization: Organization
 ):
-    response = api.get(f"/organizations/{department.id}/tree")
+    response = api.get(f"/organizations/{suborganization.id}/tree")
 
-    assert _shape(response.json()) == (department.id, [(team.id, [])])
+    assert _shape(response.json()) == (
+        suborganization.id,
+        [(subsuborganization.id, [])],
+    )
 
 
 def test_tree_describes_what_lies_below_the_top(
@@ -522,7 +529,7 @@ def test_tree_describes_what_lies_below_the_top(
     organizations_db: OrganizationsDB,
     organization: Organization,
     user_id: uuid.UUID,
-    team: Organization,
+    subsuborganization: Organization,
 ):
     _below(organizations_db, organization, user_id)
 
@@ -537,13 +544,13 @@ def test_tree_describes_what_lies_below_the_top(
 
 
 def test_tree_describes_each_node_below(
-    api: TestClient, organization: Organization, team: Organization
+    api: TestClient, organization: Organization, subsuborganization: Organization
 ):
     response = api.get(f"/organizations/{organization.id}/tree")
 
-    [department] = response.json()["children"]
-    [leaf] = department["children"]
-    assert _stats(department) == {
+    [suborganization] = response.json()["children"]
+    [leaf] = suborganization["children"]
+    assert _stats(suborganization) == {
         "depth": 1,
         "child_count": 1,
         "descendant_count": 1,
@@ -555,13 +562,13 @@ def test_tree_describes_each_node_below(
         "descendant_count": 0,
         "height": 0,
     }
-    assert leaf["id"] == str(team.id)
+    assert leaf["id"] == str(subsuborganization.id)
 
 
 def test_tree_counts_depth_from_the_requested_organization(
-    api: TestClient, department: Organization, team: Organization
+    api: TestClient, suborganization: Organization, subsuborganization: Organization
 ):
-    response = api.get(f"/organizations/{department.id}/tree")
+    response = api.get(f"/organizations/{suborganization.id}/tree")
 
     [child] = response.json()["children"]
     assert (response.json()["depth"], child["depth"]) == (0, 1)
