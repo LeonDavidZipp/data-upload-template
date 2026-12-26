@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from ..db import CircularHierarchyError
-from .logger import REQUEST_ID_HEADER, current_request_id
+from .logger import REQUEST_ID_HEADER, current_request_id, request_fields
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -363,7 +363,10 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         The error response, see :func:`_error_response`.
     """
     logger.info(
-        "request rejected", error=type(exc).__name__, status_code=exc.status_code
+        "request rejected",
+        error=type(exc).__name__,
+        status_code=exc.status_code,
+        detail=exc.detail,
     )
     return _error_response(request, exc.status_code, exc.detail, type(exc).__name__)
 
@@ -402,7 +405,7 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
     Returns:
         The error response, see :func:`_error_response`.
     """
-    logger.error("unhandled exception", exc_info=exc)
+    logger.error("unhandled exception", exc_info=exc, **request_fields(request))
     return _error_response(
         request,
         status.HTTP_500_INTERNAL_SERVER_ERROR,
