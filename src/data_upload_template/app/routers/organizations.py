@@ -15,6 +15,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, Self
 
+import structlog
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
@@ -41,6 +42,7 @@ from ..exceptions import AccessDeniedError, InvalidMoveError, OrganizationNotFou
 from ._shared import Limit, MaxDepth, Offset, OrganizationTree, build_organization_tree
 
 organizations_router = APIRouter(prefix="/organizations", tags=["organizations"])
+logger = structlog.stdlib.get_logger(__name__)
 
 _NO_ACCESS: dict[int | str, dict[str, Any]] = {
     status.HTTP_403_FORBIDDEN: {
@@ -122,6 +124,11 @@ def create_organization(
         admin_id=user.id,
         parent_id=request.parent_id,
         root_id=root_id,
+    )
+    logger.info(
+        "organization created",
+        organization_id=str(organization.id),
+        parent_id=None if request.parent_id is None else str(request.parent_id),
     )
     return OrganizationWithRole.from_role(organization, OrganizationRole.ADMIN)
 
@@ -266,6 +273,9 @@ def delete_organization(
         raise OrganizationNotFoundError(organization_id)
     if keys:
         s3.delete_many(keys)
+    logger.info(
+        "organization deleted", organization_id=str(organization_id), files=len(keys)
+    )
 
 
 class OrganizationMove(BaseModel):
@@ -331,6 +341,12 @@ def move_organization(
     moved = organizations_db.move(organization_id, parent_id=parent.id)
     if moved is None:
         raise OrganizationNotFoundError(organization_id)
+    logger.info(
+        "organization moved",
+        organization_id=str(organization_id),
+        old_parent_id=str(organization.parent_id),
+        new_parent_id=str(parent.id),
+    )
     return OrganizationWithRole.from_role(moved, role)
 
 

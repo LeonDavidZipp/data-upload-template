@@ -8,6 +8,7 @@ on their own. See the files router for uploading and listing images.
 import uuid
 from typing import Any
 
+import structlog
 from fastapi import APIRouter, status
 from pydantic import BaseModel
 
@@ -25,6 +26,7 @@ from ..exceptions import ProjectNotFoundError
 from ._shared import Limit, Offset
 
 projects_router = APIRouter(tags=["projects"])
+logger = structlog.stdlib.get_logger(__name__)
 
 _NO_ACCESS: dict[int | str, dict[str, Any]] = {
     status.HTTP_403_FORBIDDEN: {
@@ -65,6 +67,11 @@ def create_project(
             organization, or it does not exist.
     """
     project = projects_db.create(organization_id, request.name, request.description)
+    logger.info(
+        "project created",
+        organization_id=str(organization_id),
+        project_id=str(project.id),
+    )
     return ProjectRead.model_validate(project)
 
 
@@ -195,3 +202,4 @@ def delete_project(
         raise ProjectNotFoundError(project_id)
     if keys:
         s3.delete_many(keys)
+    logger.info("project deleted", project_id=str(project_id), files=len(keys))

@@ -12,6 +12,7 @@ from datetime import datetime
 from functools import cached_property
 from typing import Any, Self
 
+import structlog
 from fastapi import APIRouter, status
 from pydantic import BaseModel, computed_field
 from sqlalchemy.exc import IntegrityError
@@ -45,6 +46,7 @@ from ._shared import Limit, MaxDepth, Offset, OrganizationTree, build_organizati
 members_router = APIRouter(
     prefix="/organizations/{organization_id}/members", tags=["members"]
 )
+logger = structlog.stdlib.get_logger(__name__)
 
 _NO_ACCESS: dict[int | str, dict[str, Any]] = {
     status.HTTP_403_FORBIDDEN: {
@@ -241,6 +243,12 @@ def add_member(
         )
     except IntegrityError as error:
         raise AlreadyMemberError(user.id) from error
+    logger.info(
+        "member added",
+        organization_id=str(organization_id),
+        member_id=str(user.id),
+        role=membership.role,
+    )
     return MemberProfile.from_user(user, membership.role, membership.created_at)
 
 
@@ -303,6 +311,13 @@ def update_member(
         )
         if membership is None:
             raise MemberNotFoundError(user_id)
+    logger.info(
+        "member role changed",
+        organization_id=str(organization_id),
+        member_id=str(user_id),
+        old_role=member.role,
+        new_role=membership.role,
+    )
     return MemberProfile.from_user(member.user, membership.role, membership.created_at)
 
 
@@ -374,16 +389,20 @@ def _remove(
         MemberNotFoundError: If the user is not a member.
         LastAdminError: If the user is the organization's only admin.
     """
-    if organization_members_db.delete_member(
+    if not organization_members_db.delete_member(
         user_id=user_id, organization_id=organization_id
     ):
-        return
-    role = organization_members_db.get_organization_role(
-        user_id=user_id, organization_id=organization_id
+        role = organization_members_db.get_organization_role(
+            user_id=user_id, organization_id=organization_id
+        )
+        if role is None:
+            raise MemberNotFoundError(user_id)
+        if not organization_members_db.delete_admin(
+            user_id=user_id, organization_id=organization_id
+        ):
+            raise LastAdminError(organization_id)
+    logger.info(
+        "member removed",
+        organization_id=str(organization_id),
+        member_id=str(user_id),
     )
-    if role is None:
-        raise MemberNotFoundError(user_id)
-    if not organization_members_db.delete_admin(
-        user_id=user_id, organization_id=organization_id
-    ):
-        raise LastAdminError(organization_id)

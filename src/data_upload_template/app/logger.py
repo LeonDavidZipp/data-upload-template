@@ -175,7 +175,7 @@ async def _log_requests(
         _request_logger.error(
             "request failed",
             duration_ms=_elapsed_ms(start),
-            **_request_fields(request),
+            **request_fields(request),
         )
         raise
     response.headers[REQUEST_ID_HEADER] = request_id
@@ -185,13 +185,16 @@ async def _log_requests(
         "request completed",
         status_code=response.status_code,
         duration_ms=_elapsed_ms(start),
-        **_request_fields(request),
+        **request_fields(request),
     )
     return response
 
 
-def _request_fields(request: Request) -> dict[str, str]:
+def request_fields(request: Request) -> dict[str, str]:
     """Returns what the endpoint learned about a request: its route and user.
+
+    Only those that are known are included, so a record without a ``user_id``
+    is one with no signed-in user, not one with an empty value.
 
     The endpoint runs in a copy of the logging context, so values it binds there
     do not reach this middleware; the user's id travels on ``request.state``.
