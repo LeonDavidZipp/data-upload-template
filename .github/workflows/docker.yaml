@@ -31,6 +31,36 @@ jobs:
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Image starts and becomes ready
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          docker network create ci
+          docker run --detach --name postgres --network ci \
+            --env POSTGRES_USER=ci --env POSTGRES_PASSWORD=ci --env POSTGRES_DB=ci \
+            postgres:17-alpine
+          # Over TCP, so the temporary server Postgres runs during setup, which
+          # only listens on a socket, does not count as ready.
+          timeout 60 sh -c \
+            'until docker exec postgres pg_isready --quiet -h 127.0.0.1 -U ci -d ci; do sleep 1; done'
+          docker run --detach --name app --network ci --publish 8000:8000 \
+            --env HOST=0.0.0.0 \
+            --env DATABASE_DSN=postgresql://ci:ci@postgres:5432/ci \
+            --env S3_BUCKET=ci --env S3_ENDPOINT_URL=http://s3.invalid:9000 \
+            --env KEYCLOAK_JWKS_URL=http://keycloak.invalid/certs \
+            --env EXPECTED_ISSUER=http://keycloak.invalid \
+            app:ci
+          for _ in $(seq 30); do
+            if curl --fail --silent http://127.0.0.1:8000/readiness/checks; then
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' app)" != true ]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "::error::The image did not become ready."
+          docker logs app
+          exit 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
@@ -44,7 +74,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      security-events: write # Uploads the findings to the Security tab.
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
